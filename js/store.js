@@ -32,11 +32,35 @@
     return s.games[id];
   }
 
+  // data di oggi sul dispositivo, per il limite di partite al giorno
+  function today() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
   window.Store = {
     get: load,
     save,
     game,
+    today,
     addGems(n) { load().gems += n; save(); },
+    /* partite finite oggi in un gioco */
+    playedToday(id) {
+      const g = game(id);
+      return g.day && g.day.date === today() ? g.day.done : 0;
+    },
+    countPlayed(id) {
+      const g = game(id), t = today();
+      g.day = { date: t, done: (g.day && g.day.date === t ? g.day.done : 0) + 1 };
+      save();
+    },
+    /* quale versione di un gioco apre una terra della mappa */
+    landGame(landId) { return (load().landGame || {})[landId]; },
+    setLandGame(landId, gameId) {
+      const s = load();
+      s.landGame = Object.assign({}, s.landGame, { [landId]: gameId });
+      save();
+    },
     logSession(id, session) {
       const g = game(id);
       g.sessions.push(session);

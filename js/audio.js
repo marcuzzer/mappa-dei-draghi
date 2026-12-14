@@ -105,17 +105,133 @@
       if (!ctx) return;
       tone('sawtooth', 240, 90, 1.0, 0.12);
     },
-    /* nuvola di fumo, mai minacciosa */
+    /* nuvoletta che spinge indietro: corta, morbida, sempre uguale (niente "boing") */
     puff() {
       if (!ctx) return;
       const t = ctx.currentTime;
-      const n = noise(0.8, 'lowpass', 2400, 1);
-      n.f.frequency.setValueAtTime(2400, t);
-      n.f.frequency.exponentialRampToValueAtTime(200, t + 0.7);
+      const n = noise(0.6, 'lowpass', 1400, 1);
+      n.f.frequency.setValueAtTime(1400, t);
+      n.f.frequency.exponentialRampToValueAtTime(200, t + 0.5);
       n.g.gain.setValueAtTime(0, t);
-      n.g.gain.linearRampToValueAtTime(0.8, t + 0.05);
-      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.75);
-      tone('sine', 520, 260, 0.35, 0.15, 0.3); // un "boing" buffo
+      n.g.gain.linearRampToValueAtTime(0.45, t + 0.05);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+    },
+    /* il cucciolo tossisce piano */
+    cough() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.24].forEach(dt => {
+        const n = noise(0.2, 'bandpass', 650, 1.5);
+        n.g.gain.setValueAtTime(0, t + dt);
+        n.g.gain.linearRampToValueAtTime(0.22, t + dt + 0.02);
+        n.g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.12);
+      });
+    },
+    /* la bolla dal naso scoppia: il drago smette di dormire */
+    pop() {
+      if (!ctx) return;
+      tone('sine', 600, 1500, 0.07, 0.25);
+      const t = ctx.currentTime;
+      const n = noise(0.06, 'highpass', 2500, 1);
+      n.g.gain.setValueAtTime(0.3, t);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    },
+    /* "shh": il cucciolo fa la statua */
+    shh() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const n = noise(0.5, 'highpass', 3200, 0.7);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(0.22, t + 0.08);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    },
+    /* "tuc": il cucciolo diventa un sasso */
+    tuc() {
+      if (!ctx) return;
+      tone('triangle', 230, 110, 0.12, 0.28);
+      tone('sine', 150, 90, 0.16, 0.2, 0.02);
+    },
+    /* "mmh?" il drago sveglio guarda in giro */
+    hmm() {
+      if (!ctx) return;
+      tone('sawtooth', 120, 150, 0.7, 0.07);
+      tone('sine', 240, 300, 0.7, 0.06);
+    },
+    /* "fiuu" di sollievo e scintille: il drago si riaddormenta e non l'ha visto */
+    relief() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const n = noise(0.6, 'bandpass', 1400, 2);
+      n.f.frequency.setValueAtTime(1500, t);
+      n.f.frequency.exponentialRampToValueAtTime(450, t + 0.5);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(0.35, t + 0.06);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
+      [1568, 2093, 2637].forEach((f, i) => tone('sine', f, f, 0.2, 0.08, 0.3 + i * 0.07));
+    },
+    /* saltello */
+    hop() {
+      if (!ctx) return;
+      tone('triangle', 320, 560, 0.1, 0.1);
+    },
+    /* "wheee": il cucciolo torna al nido con la gemma */
+    wheee() {
+      if (!ctx) return;
+      tone('sine', 500, 1300, 0.7, 0.12);
+      tone('sine', 1300, 900, 0.5, 0.08, 0.7);
+    },
+    /* melodia che cresce a ogni gemma: 3 note, 5 note, intera */
+    melody(n) {
+      if (!ctx) return;
+      const notes = [523, 659, 784, 880, 1047, 880, 1047, 1319];
+      notes.slice(0, n).forEach((f, i) => tone('triangle', f, f, i === n - 1 ? 0.5 : 0.26, 0.2, i * 0.14));
+    },
+    /* risata del drago al solletico: più dita, risata più grande */
+    laugh(k) {
+      if (!ctx) return;
+      const n = 3 + k * 2;
+      for (let i = 0; i < n; i++) {
+        const f = 300 + k * 40 + (i % 2) * 70;
+        tone('triangle', f, f * 0.85, 0.09, 0.1 + 0.04 * k, i * 0.11);
+      }
+    },
+    /* anello di fumo */
+    ring() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const n = noise(0.4, 'lowpass', 700, 1);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(0.3, t + 0.04);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+    },
+    /* il drago si sveglia contento */
+    happy() {
+      if (!ctx) return;
+      [392, 523, 659].forEach((f, i) => tone('triangle', f, f, 0.22, 0.16, i * 0.1));
+    },
+    /* una torcia si spegne */
+    torchOut() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const n = noise(0.7, 'highpass', 1800, 0.7);
+      n.f.frequency.setValueAtTime(2400, t);
+      n.f.frequency.exponentialRampToValueAtTime(700, t + 0.6);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(0.15, t + 0.05);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    },
+    /* ninna nanna di chiusura, circa 10 secondi (corta: circa 4 secondi) */
+    lullaby(short) {
+      if (!ctx) return;
+      const tune = [[392, 1], [330, 1], [392, 1], [330, 1], [349, 1], [294, 1], [330, 2],
+                    [262, 1], [294, 1], [330, 1], [294, 1], [262, 3]];
+      const beat = 0.62;
+      let at = 0;
+      (short ? tune.slice(0, 6) : tune).forEach(([f, d]) => {
+        tone('sine', f, f, d * beat + 0.3, 0.16, at);
+        tone('sine', f / 2, f / 2, d * beat + 0.3, 0.06, at);
+        at += d * beat;
+      });
     },
     step() {
       if (!ctx) return;

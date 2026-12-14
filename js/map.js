@@ -56,6 +56,8 @@
 #map-root .fog ellipse { animation: drift 7s ease-in-out infinite alternate; }
 #map-root .fog ellipse:nth-child(2) { animation-duration: 9s; }
 @keyframes drift { from { transform: translateX(-6px); } to { transform: translateX(8px); } }
+#map-root .chestShine { animation: chestShine 2.4s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes chestShine { from { transform: scale(.9); } to { transform: scale(1.08); } }
 #map-root .baby { animation: babyBob 1.6s ease-in-out infinite; }
 @keyframes babyBob { 50% { transform: translateY(-6px); } }
 #map-root .gear { position:absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right));
@@ -89,23 +91,33 @@
     let current = null;
     lands.forEach(l => {
       const p = POS[l.id];
-      const ready = !!(l.game && Games.get(l.game));
+      const gid = Games.forLand(l);
+      const ready = !!(gid && Games.get(gid));
       if (ready && !current) current = l;
-      landsSVG += `<g class="land ${ready ? 'ready' : ''}" data-game="${ready ? l.game : ''}" transform="translate(${p.x},${p.y})">
+      landsSVG += `<g class="land ${ready ? 'ready' : ''}" data-game="${ready ? gid : ''}" transform="translate(${p.x},${p.y})">
         ${ready ? '<ellipse class="ring" cx="0" cy="10" rx="160" ry="120" fill="none" stroke="#F2B632" stroke-width="8"/>' : ''}
         ${ART[l.id]}
         ${ready ? '' : FOG}
       </g>`;
     });
 
-    // forziere con le gemme raccolte
+    /* forziere con le gemme raccolte. Nessun numero (niente punteggio visibile):
+       il tesoro cresce a vista. Prime 24 gemme sul forziere, poi si spargono
+       intorno (fino a 72), poi il forziere brilla sempre di più. */
     const n = store.gems;
     let pile = '';
-    const shown = Math.min(n, 24);
-    for (let i = 0; i < shown; i++) {
+    for (let i = 0; i < Math.min(n, 24); i++) {
       const row = Math.floor(i / 8), col = i % 8;
       pile += `<g transform="translate(${-77 + col * 22 + (row % 2) * 11},${-44 - row * 16})">${gem(10, COLORS[i % COLORS.length])}</g>`;
     }
+    let spill = '';
+    for (let i = 24; i < Math.min(n, 72); i++) {
+      const k = i - 24;                        // posizioni fisse, a girasole, sul prato davanti al forziere
+      const a = k * 2.399, rr = Math.sqrt((k + 0.5) / 48);
+      const x = -170 + Math.cos(a) * rr * 140, y = 48 + Math.sin(a) * rr * 26;
+      spill += `<g transform="translate(${x.toFixed(0)},${y.toFixed(0)})">${gem(9, COLORS[i % COLORS.length])}</g>`;
+    }
+    const shine = n > 72 ? Math.min(1, (n - 72) / 60) : 0;
 
     const cur = current ? POS[current.id] : POS.grotta;
 
@@ -128,11 +140,12 @@
         </g></g>
         <!-- forziere -->
         <g transform="translate(1060,700)">
+          ${shine ? `<circle class="chestShine" r="150" fill="#FFE08A" opacity="${(0.15 + shine * 0.35).toFixed(2)}"/>` : ''}
+          ${spill}
           <rect x="-90" y="-40" width="180" height="90" rx="12" fill="#9A6B43" stroke="#6B4A2E" stroke-width="6"/>
           <rect x="-90" y="-40" width="180" height="22" fill="#B98552"/>
           <rect x="-14" y="-24" width="28" height="30" rx="5" fill="#F2B632" stroke="#6B4A2E" stroke-width="4"/>
           ${pile}
-          <text x="0" y="40" text-anchor="middle" font-size="34" font-weight="900" fill="#FFF7E0" font-family="Avenir Next, Nunito, sans-serif">${n}</text>
         </g>
       </svg>
       <button class="gear" aria-label="Area genitori">
