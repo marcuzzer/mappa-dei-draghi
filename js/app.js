@@ -1,0 +1,45 @@
+/* Navigazione tra mappa, gioco e area genitori */
+(function () {
+  const screens = {
+    map: document.getElementById('screen-map'),
+    game: document.getElementById('screen-game'),
+    parents: document.getElementById('screen-parents')
+  };
+
+  function show(name) {
+    Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
+  }
+
+  function openMap() {
+    screens.game.innerHTML = '';
+    MapScreen.render(screens.map, openGame, openParents);
+    show('map');
+  }
+
+  function openGame(id) {
+    const def = Games.get(id);
+    if (!def) return;
+    show('game');
+    def.mount(screens.game, { exit: openMap });
+  }
+
+  function openParents() {
+    ParentsScreen.render(screens.parents, openMap);
+    show('parents');
+    screens.parents.scrollTop = 0;
+  }
+
+  // niente zoom con doppio tocco o pizzico su iPad
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  let lastTouch = 0;
+  document.addEventListener('touchend', e => {
+    const now = Date.now();
+    if (now - lastTouch < 350 && !e.target.closest('.parents')) e.preventDefault();
+    lastTouch = now;
+  }, { passive: false });
+
+  // apertura diretta di un gioco per le prove: index.html#drago
+  const hash = location.hash.slice(1);
+  if (hash && Games.get(hash)) { MapScreen.render(screens.map, openGame, openParents); openGame(hash); }
+  else openMap();
+})();

@@ -1,0 +1,172 @@
+/* La mappa del percorso: le terre sono le funzioni esecutive.
+   Le terre con un gioco pronto si accendono, le altre restano nella nebbia
+   ("ancora da esplorare", mai "bloccate"). */
+(function () {
+  const POS = {
+    grotta:  { x: 230, y: 560 },
+    ponte:   { x: 450, y: 330 },
+    bosco:   { x: 660, y: 560 },
+    torre:   { x: 880, y: 300 },
+    vulcano: { x: 1060, y: 520 }
+  };
+
+  const ART = {
+    grotta: `
+      <ellipse cx="0" cy="40" rx="130" ry="40" fill="#A7C483"/>
+      <path d="M-110,40 Q-90,-80 0,-90 Q90,-80 110,40 Z" fill="#8E7F6A"/>
+      <path d="M-60,40 Q-55,-30 0,-34 Q55,-30 60,40 Z" fill="#2B2440"/>
+      <g class="sleepyHead"><ellipse cx="0" cy="22" rx="34" ry="20" fill="#D2553A"/><ellipse cx="-24" cy="28" rx="18" ry="11" fill="#D2553A"/>
+      <path d="M-4,16 q8,6 16,0" fill="none" stroke="#5A1E12" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M8,4 l8,-16 l6,16 z" fill="#F2C46D"/></g>
+      <g fill="#fff" font-weight="800" font-family="Avenir Next, Nunito, sans-serif"><text class="mz" x="34" y="-6" font-size="22">z</text><text class="mz mz2" x="50" y="-26" font-size="30">Z</text></g>`,
+    ponte: `
+      <path d="M-140,30 Q0,60 140,30 L140,60 Q0,90 -140,60 Z" fill="#7CC2E8"/>
+      <path d="M-90,30 Q0,-50 90,30" fill="none" stroke="#9A6B43" stroke-width="18"/>
+      <g stroke="#9A6B43" stroke-width="6"><path d="M-60,10 v-28"/><path d="M-20,-8 v-28"/><path d="M20,-8 v-28"/><path d="M60,10 v-28"/></g>`,
+    bosco: `
+      <ellipse cx="0" cy="50" rx="130" ry="30" fill="#A7C483"/>
+      <g><rect x="-74" y="0" width="12" height="50" fill="#7A5434"/><circle cx="-68" cy="-12" r="38" fill="#5E9E4E"/></g>
+      <g><rect x="-6" y="-20" width="14" height="70" fill="#7A5434"/><circle cx="0" cy="-40" r="48" fill="#E39A3B"/></g>
+      <g><rect x="62" y="6" width="12" height="44" fill="#7A5434"/><circle cx="68" cy="-6" r="34" fill="#4F8BC9"/></g>`,
+    torre: `
+      <ellipse cx="0" cy="70" rx="100" ry="24" fill="#A7C483"/>
+      <rect x="-38" y="-70" width="76" height="140" fill="#B9A58A"/>
+      <path d="M-50,-70 L0,-130 L50,-70 Z" fill="#6B5BA8"/>
+      <rect x="-12" y="20" width="24" height="50" rx="12" fill="#4A3E63"/>
+      <rect x="-10" y="-40" width="20" height="26" rx="10" fill="#4A3E63"/>`,
+    vulcano: `
+      <ellipse cx="0" cy="60" rx="140" ry="30" fill="#A7C483"/>
+      <path d="M-120,60 L-30,-70 L30,-70 L120,60 Z" fill="#8E6A55"/>
+      <path d="M-30,-70 L30,-70 L18,-50 L-18,-50 Z" fill="#F28A3B"/>
+      <g fill="#E6E1F0" opacity=".9"><circle cx="0" cy="-92" r="16"/><circle cx="18" cy="-112" r="20"/><circle cx="-6" cy="-134" r="14"/></g>`
+  };
+
+  const FOG = `<g class="fog" opacity=".88">
+      <ellipse cx="-60" cy="0" rx="90" ry="60" fill="#FBF6EA"/><ellipse cx="50" cy="-20" rx="100" ry="70" fill="#FBF6EA"/>
+      <ellipse cx="10" cy="40" rx="120" ry="55" fill="#F7F0DE"/><ellipse cx="-20" cy="-60" rx="70" ry="45" fill="#FBF6EA"/>
+    </g>`;
+
+  const CSS = `
+#map-root { position:absolute; inset:0; background:#E8D6AE; }
+#map-root .land.ready { cursor:pointer; }
+#map-root .land.ready .ring { animation: landPulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes landPulse { 0%,100% { transform: scale(1); opacity:.8; } 50% { transform: scale(1.08); opacity:.3; } }
+#map-root .mz { animation: mz 2.4s ease-in-out infinite; } #map-root .mz2 { animation-delay: .6s; }
+@keyframes mz { 0% { opacity:0; transform: translate(0,6px);} 40% {opacity:1;} 100% { opacity:0; transform: translate(8px,-12px);} }
+#map-root .fog ellipse { animation: drift 7s ease-in-out infinite alternate; }
+#map-root .fog ellipse:nth-child(2) { animation-duration: 9s; }
+@keyframes drift { from { transform: translateX(-6px); } to { transform: translateX(8px); } }
+#map-root .baby { animation: babyBob 1.6s ease-in-out infinite; }
+@keyframes babyBob { 50% { transform: translateY(-6px); } }
+#map-root .gear { position:absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right));
+  width:56px; height:56px; border-radius:50%; border:none; background: rgba(43,36,64,.12); display:flex; align-items:center; justify-content:center; }
+#map-root .gear svg { width:30px; height:30px; }
+#map-root .gear .prog { position:absolute; inset:0; }
+`;
+
+  function gem(size, color) {
+    const s = size;
+    return `<polygon points="0,${-s} ${s * 0.85},${-s * 0.25} ${s * 0.55},${s} ${-s * 0.55},${s} ${-s * 0.85},${-s * 0.25}" fill="${color}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`;
+  }
+  const COLORS = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
+
+  function render(container, onOpen, onParents) {
+    if (!document.getElementById('css-map')) {
+      const st = document.createElement('style'); st.id = 'css-map'; st.textContent = CSS; document.head.appendChild(st);
+    }
+    const store = Store.get();
+    const lands = Games.LANDS;
+
+    // sentiero tratteggiato che collega le terre
+    const pts = [{ x: 70, y: 720 }].concat(lands.map(l => POS[l.id]));
+    let d = `M${pts[0].x},${pts[0].y}`;
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i];
+      d += ` Q${(a.x + b.x) / 2},${Math.max(a.y, b.y) + 90} ${b.x},${b.y}`;
+    }
+
+    let landsSVG = '';
+    let current = null;
+    lands.forEach(l => {
+      const p = POS[l.id];
+      const ready = !!(l.game && Games.get(l.game));
+      if (ready && !current) current = l;
+      landsSVG += `<g class="land ${ready ? 'ready' : ''}" data-game="${ready ? l.game : ''}" transform="translate(${p.x},${p.y})">
+        ${ready ? '<ellipse class="ring" cx="0" cy="10" rx="160" ry="120" fill="none" stroke="#F2B632" stroke-width="8"/>' : ''}
+        ${ART[l.id]}
+        ${ready ? '' : FOG}
+      </g>`;
+    });
+
+    // forziere con le gemme raccolte
+    const n = store.gems;
+    let pile = '';
+    const shown = Math.min(n, 24);
+    for (let i = 0; i < shown; i++) {
+      const row = Math.floor(i / 8), col = i % 8;
+      pile += `<g transform="translate(${-77 + col * 22 + (row % 2) * 11},${-44 - row * 16})">${gem(10, COLORS[i % COLORS.length])}</g>`;
+    }
+
+    const cur = current ? POS[current.id] : POS.grotta;
+
+    container.innerHTML = `<div id="map-root">
+      <svg class="stage" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet">
+        <rect width="1200" height="800" fill="#F4E7C8"/>
+        <path d="M0,0 H1200 V800 H0 Z" fill="none" stroke="#C9AE7A" stroke-width="24"/>
+        <g opacity=".35" fill="#C9AE7A">
+          <circle cx="120" cy="120" r="3"/><circle cx="1100" cy="90" r="4"/><circle cx="980" cy="740" r="3"/><circle cx="330" cy="720" r="4"/>
+        </g>
+        <path d="${d}" fill="none" stroke="#B08A55" stroke-width="8" stroke-dasharray="4 18" stroke-linecap="round"/>
+        <!-- casa di partenza -->
+        <g transform="translate(70,720)"><path d="M-34,10 L0,-36 L34,10 Z" fill="#D2553A"/><path d="M-10,10 L0,-8 L10,10 Z" fill="#7A2A1A"/></g>
+        ${landsSVG}
+        <!-- il cucciolo sulla terra attuale -->
+        <g transform="translate(${cur.x - 120},${cur.y + 70})"><g class="baby">
+          <ellipse cx="0" cy="-20" rx="20" ry="17" fill="#5FAF5A"/><circle cx="14" cy="-42" r="15" fill="#5FAF5A"/>
+          <circle cx="18" cy="-45" r="5" fill="#fff"/><circle cx="20" cy="-45" r="2.8" fill="#2B2440"/>
+          <path d="M8,-56 l3,-9 l5,8 z" fill="#F2C46D"/><path d="M-18,-18 l-18,6 l18,4 z" fill="#4C9A48"/>
+        </g></g>
+        <!-- forziere -->
+        <g transform="translate(1060,700)">
+          <rect x="-90" y="-40" width="180" height="90" rx="12" fill="#9A6B43" stroke="#6B4A2E" stroke-width="6"/>
+          <rect x="-90" y="-40" width="180" height="22" fill="#B98552"/>
+          <rect x="-14" y="-24" width="28" height="30" rx="5" fill="#F2B632" stroke="#6B4A2E" stroke-width="4"/>
+          ${pile}
+          <text x="0" y="40" text-anchor="middle" font-size="34" font-weight="900" fill="#FFF7E0" font-family="Avenir Next, Nunito, sans-serif">${n}</text>
+        </g>
+      </svg>
+      <button class="gear" aria-label="Area genitori">
+        <svg class="prog" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="none" stroke="#2B2440" stroke-width="4" stroke-dasharray="157" stroke-dashoffset="157" transform="rotate(-90 28 28)"/></svg>
+        <svg viewBox="0 0 24 24"><path fill="#6B6478" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4c0-.6-.1-1.1-.2-1.6l2-1.6-2-3.4-2.4 1a8 8 0 0 0-2.8-1.6L15.2 2h-4l-.4 2.6a8 8 0 0 0-2.8 1.6l-2.4-1-2 3.4 2 1.6a8 8 0 0 0 0 3.2l-2 1.6 2 3.4 2.4-1c.8.7 1.8 1.3 2.8 1.6l.4 2.6h4l.4-2.6c1-.3 2-.9 2.8-1.6l2.4 1 2-3.4-2-1.6c.1-.5.2-1 .2-1.6z"/></svg>
+      </button>
+    </div>`;
+
+    // apertura al rilascio del dito, se era iniziato sulla stessa terra
+    container.querySelectorAll('.land.ready').forEach(g => {
+      let down = false;
+      g.addEventListener('pointerdown', () => { down = true; });
+      g.addEventListener('pointerleave', () => { down = false; });
+      g.addEventListener('pointerup', () => {
+        if (!down) return; down = false;
+        Sound.unlock(); Sound.tap(); onOpen(g.dataset.game);
+      });
+    });
+
+    // l'area genitori si apre tenendo premuto l'ingranaggio per 1,5 secondi
+    const gear = container.querySelector('.gear');
+    const ring = gear.querySelector('.prog circle');
+    let t = null, start = 0, rafId = null;
+    const tick = (now) => {
+      const k = Math.min(1, (now - start) / 1500);
+      ring.setAttribute('stroke-dashoffset', 157 * (1 - k));
+      if (k >= 1) { cancel(); onParents(); return; }
+      rafId = requestAnimationFrame(tick);
+    };
+    const cancel = () => { cancelAnimationFrame(rafId); ring.setAttribute('stroke-dashoffset', 157); };
+    gear.addEventListener('pointerdown', e => { e.preventDefault(); start = performance.now(); rafId = requestAnimationFrame(tick); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => gear.addEventListener(ev, cancel));
+    gear.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  window.MapScreen = { render };
+})();

@@ -1,0 +1,71 @@
+:root {
+  --ink: #2B2440;
+  --parchment: #F4E7C8;
+  --parchment-dark: #E3CF9F;
+  --grass: #8DBB6A;
+  --dragon: #D2553A;
+  --dragon-belly: #F2C46D;
+  --baby: #5FAF5A;
+  --gem: #4FB6E8;
+  --cave: #3A3150;
+  --cave-deep: #241D35;
+  --gold: #F2B632;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--ink);
+  color: var(--ink);
+  font-family: "Avenir Next", "Nunito", -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.screen {
+  position: fixed; inset: 0;
+  display: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.screen.active { display: block; }
+
+/* Le scene di gioco e la mappa sono SVG che riempiono lo schermo mantenendo le proporzioni */
+.stage { width: 100%; height: 100%; display: block; touch-action: none; }
+
+/* ---------- Pulsanti grandi per bambini ---------- */
+.kid-btn {
+  position: absolute;
+  width: 96px; height: 96px; border-radius: 50%;
+  border: 5px solid #fff;
+  background: var(--gold);
+  box-shadow: 0 6px 0 rgba(0,0,0,.25);
+  display: flex; align-items: center; justify-content: center;
+  touch-action: manipulation;
+}
+.kid-btn:active { transform: translateY(3px); box-shadow: 0 3px 0 rgba(0,0,0,.25); }
+.kid-btn svg { width: 56px; height: 56px; }
+
+/* ---------- Area genitori ---------- */
+.parents { background: #FAF7F0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.parents .wrap { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
+.parents h1 { font-size: 28px; margin-bottom: 4px; }
+.parents h2 { font-size: 20px; margin: 32px 0 12px; }
+.parents p, .parents li { font-size: 16px; line-height: 1.5; }
+.parents .muted { color: #6B6478; }
+.parents table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 8px; }
+.parents th, .parents td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #E5DFD2; }
+.parents th { font-weight: 600; color: #6B6478; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.parents .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
+.parents button, .parents select {
+  font: inherit; font-size: 16px;
+  padding: 10px 16px; border-radius: 10px;
+  border: 1px solid #CFC6B4; background: #fff; color: var(--ink);
+}
+.parents button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
+.parents button.danger { color: #B3261E; border-color: #E7B8B4; }
+.parents .levels { display: flex; gap: 8px; }
+.parents .levels button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.parents textarea { width: 100%; height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 8px; border-radius: 8px; border: 1px solid #CFC6B4; }
+.parents .close { position: sticky; top: 0; float: right; }
