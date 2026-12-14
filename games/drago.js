@@ -26,6 +26,7 @@
    3  veglie più lunghe
    4  meno tempo per staccare il dito
    5  falsi allarmi: il drago si muove nel sonno ma continua a russare
+   6  se il drago lo vede, torna un po' più indietro (25 passi invece di 18)
    ===================================================================== */
 (function () {
   const LEVELS = {
@@ -33,14 +34,16 @@
     2: { warn: 1000, awake: [2000, 3000], grace: 900, stir: 0 },
     3: { warn: 1000, awake: [3000, 5500], grace: 900, stir: 0 },
     4: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0 },
-    5: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22 }
+    5: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22 },
+    6: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25 }
   };
   const SPEED = 9;                   // passi al secondo (il sentiero è 100 passi), uguale a tutti i livelli
   const SLEEP = [3500, 5500];        // durata del sonno
   const FIRST_SLEEP = 6000;          // primo sonno di ogni partita
   const LONG_SLEEP = 13000;          // prima partita e dopo una salita di livello: la prima gemma arriva senza risvegli
   const GUIDED = 2;                  // veglie guidate all'inizio: il drago aspetta che il dito si stacchi
-  const BACK = 18;                   // passi indietro quando il drago lo vede
+  const BACK = 18;                   // passi indietro quando il drago lo vede (livello 6: 25)
+  const SLIDE_MS_PER_STEP = 700 / 18; // la scivolata ha velocità costante: più lontano, non più veloce
   const GEMS_PER_GAME = 3;
   const DEFAULT_LIMIT = 2;           // partite al giorno (0 = senza limite), si cambia nell'area genitori
   const EDGE_X = 0.07, EDGE_BOTTOM = 0.08;   // bordi ignorati: le mani che reggono l'iPad
@@ -539,6 +542,7 @@
       state.last = performance.now();
       // prima partita in assoluto e prima partita dopo una salita di livello: sonno lungo
       const long = g.longSleepNext || g.sessions.length === 0;
+      state.justUp = !!g.longSleepNext;   // prima partita dopo una salita: spinta normale
       if (g.longSleepNext) { g.longSleepNext = false; Store.save(); }
       setPhase('sleep', long ? LONG_SLEEP : FIRST_SLEEP);
       Sound.startSnore();
@@ -723,7 +727,12 @@
     /* il drago l'ha visto: nuvoletta, seduto, qualche passo indietro. Sempre uguale. */
     function caught(now) {
       state.cyc.caught = true;
-      state.lockedUntil = now + 1300;
+      // spinta più lunga solo al livello 6, mai due volte nello stesso viaggio,
+      // mai nella prima partita dopo una salita, mai oltre il nido
+      const back = (state.tripCaught || state.justUp) ? BACK : (state.cfg.back || BACK);
+      state.tripCaught = true;
+      const slideMs = Math.round(back * SLIDE_MS_PER_STEP);
+      state.lockedUntil = now + Math.max(1300, 250 + slideMs);
       state.needsRelease = true;
       Sound.puff();
       later(() => Sound.cough(), 450);
@@ -736,10 +745,10 @@
           { transform: 'translate(-50px,-6px) scale(1.35)', opacity: 0 }
         ], { duration: 1100, easing: 'ease-out' });
       } catch (_) {}
-      const from = state.x, to = Math.max(0, state.x - BACK), t0 = now;
+      const from = state.x, to = Math.max(0, state.x - back), t0 = now + 250;
       const slide = (t) => {
         if (!state || state.mode !== 'play') return;
-        const k = Math.min(1, (t - t0) / 700);
+        const k = Math.max(0, Math.min(1, (t - t0) / slideMs));
         state.x = from + (to - from) * (1 - Math.pow(1 - k, 3));
         placeHero();
         if (k < 1) requestAnimationFrame(slide);
@@ -765,6 +774,7 @@
 
     /* ---------------- gemma: festa e ritorno al nido ---------------- */
     function grabGem() {
+      state.tripCaught = false;   // nuovo viaggio dal nido
       state.celebrating = true;
       state.celebPose = 'joy';
       const CELEB = 3000;
@@ -933,7 +943,7 @@
         g.streak = 0;
       } else if (m.awakes >= 4 && (m.awakes - m.caught) / m.awakes >= 0.8) {
         g.streak = (g.streak || 0) + 1;
-        if (g.streak >= 2 && g.level < 5 && g.lastUp !== Store.today()) {
+        if (g.streak >= 2 && g.level < Object.keys(LEVELS).length && g.lastUp !== Store.today()) {
           g.level++; g.streak = 0; g.lastUp = Store.today(); g.longSleepNext = true;
         }
       } else if (m.caught > 0) g.streak = 0;
@@ -989,7 +999,7 @@
       'Se il drago lo vede muoversi, una nuvoletta lo spinge indietro di qualche passo e il cucciolo si siede. È una scena corta e sempre uguale. Le gemme prese restano.',
       'Le prime due volte che il drago si sveglia, il gioco aspetta che il dito si stacchi e una mano mostra il gesto: il primo incontro con la regola riesce.',
       'I bordi dello schermo non contano, così la mano che regge l\'iPad non fa muovere il cucciolo.',
-      'Livelli: ognuno cambia una cosa sola (preavviso più corto, veglie più lunghe, meno tempo per fermarsi, falsi allarmi al livello 5). Sale dopo due partite di fila andate bene, al massimo una volta al giorno; scende se il drago lo vede spesso.'
+      'Livelli: ognuno cambia una cosa sola (preavviso più corto, veglie più lunghe, meno tempo per fermarsi, falsi allarmi al livello 5, al livello 6 se il drago lo vede torna un po’ più indietro). Sale dopo due partite di fila andate bene, al massimo una volta al giorno; scende se il drago lo vede spesso.'
     ];
 
     return {
