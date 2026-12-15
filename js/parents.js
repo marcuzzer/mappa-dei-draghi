@@ -39,14 +39,15 @@
     const sessions = g.sessions.slice().reverse();
     const levels = Object.keys(def.levels).map(n =>
       `<button data-level="${n}" class="${+n === g.level ? 'on' : ''}">${n}</button>`).join('');
-    let limitRow = '';
-    if (def.dailyLimit) {
-      const lim = g.limit === undefined ? def.dailyLimit : g.limit;
-      const opts = [1, 2, 3, 4, 0].map(n =>
-        `<button data-n="${n}" class="${n === lim ? 'on' : ''}">${n || 'Senza limite'}</button>`).join('');
-      limitRow = `<div class="row"><strong>Partite al giorno</strong><div class="choice" data-limit="${def.id}">${opts}</div>
-        <span class="muted">Oggi: ${Store.playedToday(def.id)}</span></div>
-        <p class="muted" style="font-size:14px">Il bambino vede una torcia per ogni partita: a fine partita una si spegne. Dopo l'ultima il cucciolo si addormenta accanto al drago con una ninna nanna e resta solo la mappa. "Senza limite" è per le prove dell'adulto.</p>`;
+    if (def.parentsTable) {
+      return `
+      <h2>${def.title}</h2>
+      <p class="muted">${def.skill}</p>
+      <ul style="margin:12px 0 0 20px">${def.guide.map(x => `<li>${x}</li>`).join('')}</ul>
+      <div class="row" style="margin-top:16px"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
+      <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
+      <h2 style="font-size:17px">Partite</h2>
+      ${sessions.length ? def.parentsTable(sessions.slice(0, 40), fmtDate) : '<p class="muted">Ancora nessuna partita.</p>'}`;
     }
     const rows = sessions.slice(0, 40).map(s => `<tr>
         <td>${fmtDate(s.date)}</td><td>${s.level}</td><td>${s.gems}${s.completed ? '' : ' (uscito)'}</td>
@@ -60,7 +61,6 @@
       <ul style="margin:12px 0 0 20px">${def.guide.map(x => `<li>${x}</li>`).join('')}</ul>
       <div class="row" style="margin-top:16px"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
       <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
-      ${limitRow}
       <h2 style="font-size:17px">Partite</h2>
       ${sessions.length ? `<div style="overflow-x:auto"><table>
         <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Risvegli</th><th>Al preavviso</th><th>In tempo</th><th>Visto</th><th>Non camminava</th><th>Andamento</th><th>Falsi allarmi</th><th>Durata</th></tr></thead>
@@ -76,6 +76,31 @@
         : '<p class="muted">Ancora nessuna partita.</p>'}`;
   }
 
+  /* partite al giorno: un limite unico per tutta la mappa */
+  function daySection() {
+    const lim = Store.dayLimit();
+    const opts = [1, 2, 3, 4, 0].map(n =>
+      `<button data-n="${n}" class="${n === lim ? 'on' : ''}">${n || 'Senza limite'}</button>`).join('');
+    const perLand = Games.LANDS.filter(l => Store.playedToday(l.id)).map(l => `${l.name}: ${Store.playedToday(l.id)}`).join(', ');
+    const caps = Games.LANDS.filter(l => l.maxPerDay && Games.forLand(l)).map(l => `${l.name}: al massimo ${l.maxPerDay} al giorno.`).join(' ');
+    return `<h2>Partite al giorno (tutta la mappa)</h2>
+      <div class="row"><div class="choice" data-daylimit>${opts}</div>
+      <span class="muted">Oggi: ${Store.playedToday()}${perLand ? ' (' + perLand + ')' : ''}</span></div>
+      <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: tutto dorme fino a domani e resta solo il forziere da guardare. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
+  }
+
+  /* terre che si aprono dopo un'altra (il vulcano dopo il drago) */
+  function openSection() {
+    return Games.LANDS.filter(l => l.opensAfter && Games.forLand(l) && Games.get(Games.forLand(l))).map(l => {
+      const open = Games.isOpen(l);
+      const src = Games.LANDS.find(x => x.id === l.opensAfter.land);
+      return `<h2>${l.name}: quando si apre</h2>
+        <p class="muted">Si apre da solo dopo ${l.opensAfter.games} partite di fila a "${src.name}" finite senza uscire a metà: prima il bambino collega la mappa al "ci riesco".</p>
+        <div class="row"><strong>${open ? 'Aperto' : 'Ancora nella nebbia'}</strong>
+        <button data-open="${l.id}">${open ? 'Rimetti nella nebbia' : 'Apri adesso'}</button></div>`;
+    }).join('');
+  }
+
   function render(container, onClose) {
     const defs = Games.all();
     container.innerHTML = `<div class="wrap">
@@ -83,12 +108,14 @@
       <h1>Area genitori</h1>
       <p class="muted">I dati restano solo su questo iPad.</p>
       <p style="margin-top:16px">Gemme nel forziere: <b>${Store.get().gems}</b> (il bambino non vede il numero, vede il tesoro crescere)</p>
+      ${daySection()}
       ${variantSection()}
+      ${openSection()}
       ${defs.map(gameSection).join('')}
       <h2>Come proporre i giochi</h2>
       <ul style="margin-left:20px">
         <li>Lo propone l'adulto, a fianco, in un momento tranquillo. La prima volta si gioca insieme.</li>
-        <li>Quante partite si decide prima, qui sopra. Quando le torce sono spente il drago dorme fino a domani e non si rinegozia: "Dorme fino a domani. Domani lo svegliamo insieme."</li>
+        <li>Quante partite si decide prima, qui sopra. Quando le torce sono spente la mappa dorme fino a domani e non si rinegozia: "Dormono fino a domani. Domani li svegliamo insieme."</li>
         <li>Frasi che aiutano: "Shh... si sta svegliando" (sottovoce). "Ti sei fermato appena ha smesso di russare: l'hai ascoltato bene." "Ops, ti ha visto. Cosa guardi stavolta?"</li>
         <li>Frasi da evitare: "Sei un campione." "Te l'avevo detto." "Ancora una così prendi un'altra gemma."</li>
         <li>Se gioca anche l'adulto, ogni tanto si fa vedere dal drago con calma: "Ops, mi ha visto, riprovo." Senza ridere dell'errore e senza farne una scena.</li>
@@ -115,10 +142,17 @@
         render(container, onClose);
       });
     });
-    container.querySelectorAll('[data-limit]').forEach(box => {
+    container.querySelectorAll('[data-daylimit]').forEach(box => {
       box.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
-        Store.game(box.dataset.limit).limit = +b.dataset.n; Store.save();
+        Store.setDayLimit(+b.dataset.n);
+        render(container, onClose);
+      });
+    });
+    container.querySelectorAll('[data-open]').forEach(b => {
+      b.addEventListener('click', () => {
+        const land = Games.LANDS.find(l => l.id === b.dataset.open);
+        Store.setOpened(land.id, !Games.isOpen(land));
         render(container, onClose);
       });
     });

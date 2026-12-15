@@ -45,7 +45,7 @@
   const BACK = 18;                   // passi indietro quando il drago lo vede (livello 6: 25)
   const SLIDE_MS_PER_STEP = 700 / 18; // la scivolata ha velocità costante: più lontano, non più veloce
   const GEMS_PER_GAME = 3;
-  const DEFAULT_LIMIT = 2;           // partite al giorno (0 = senza limite), si cambia nell'area genitori
+  const LAND = 'grotta';             // le partite al giorno si contano per tutta la mappa (Games.day)
   const EDGE_X = 0.07, EDGE_BOTTOM = 0.08;   // bordi ignorati: le mani che reggono l'iPad
   const PATH_X0 = 205, PATH_X1 = 700, GROUND_Y = 668, NEST_X = 84;
   const SNOUT_X = 676;
@@ -425,7 +425,6 @@
 
     const later = (fn, ms) => { const t = setTimeout(() => { if (state) fn(); }, ms); timers.push(t); return t; };
     const store = () => Store.game(ID);
-    const limitOf = (g) => (g.limit === undefined ? DEFAULT_LIMIT : g.limit);
     const guidedLeft = () => { const g = store(); return g.guidedLeft === undefined ? GUIDED : g.guidedLeft; };
     const holding = () => state.pointers.size > 0;
     const active = () => holding() && !state.needsRelease;   // il bambino sta guidando il cucciolo
@@ -437,9 +436,8 @@
         const st = document.createElement('style'); st.id = 'css-drago'; st.textContent = CSS;
         document.head.appendChild(st);
       }
-      const limit = limitOf(g);
-      const done = Store.playedToday(ID);
-      const night = limit > 0 && done >= limit;
+      const ds = Games.day(LAND);
+      const limit = ds.limit, done = ds.done, night = ds.asleep;
       const torches = (TORCHES[limit] || TORCHES[0]).map(([x, y], i) => torchSVG(x, y, i, limit > 0 && i < done)).join('');
 
       container.innerHTML = `<div id="g-drago" class="v${VARIANT}">${sceneSVG(torches)}
@@ -825,9 +823,8 @@
       clearPointers();
       setPose('dance');
       logSession(true);
-      Store.countPlayed(ID);
-      const limit = limitOf(store());
-      const last = limit > 0 && Store.playedToday(ID) >= limit;
+      Store.countPlayed(LAND);
+      const last = Games.day(LAND).asleep;
       later(() => {
         setPose('idle');
         if (VARIANT === 'B') startTickle(last);
@@ -888,9 +885,9 @@
     }
 
     function afterGame(last) {
-      const limit = limitOf(store());
-      if (limit > 0) {
-        const i = Store.playedToday(ID) - 1;
+      const ds = Games.day(LAND);
+      if (ds.limit > 0) {
+        const i = ds.done - 1;
         const t = svg.querySelector(`.torch[data-i="${i}"]`);
         if (t) { t.classList.add('going', 'out'); Sound.torchOut(); }
       }
@@ -1008,7 +1005,6 @@
       variantLabel: opts.variantLabel,
       skill: 'Inibizione e attesa',
       levels: LEVELS,
-      dailyLimit: DEFAULT_LIMIT,
       mount, unmount,
       _debug: () => state,   // solo per i test automatici
       guide: common.concat(opts.guide)

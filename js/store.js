@@ -44,14 +44,29 @@
     game,
     today,
     addGems(n) { load().gems += n; save(); },
-    /* partite finite oggi in un gioco */
-    playedToday(id) {
-      const g = game(id);
-      return g.day && g.day.date === today() ? g.day.done : 0;
+    /* partite al giorno: un limite unico per tutta la mappa (0 = senza limite) */
+    dayLimit() { const s = load(); return s.dayLimit === undefined ? 3 : s.dayLimit; },
+    setDayLimit(n) { load().dayLimit = n; save(); },
+    /* partite finite oggi: in tutto, oppure in una terra */
+    playedToday(landId) {
+      const d = load().day;
+      if (!d || d.date !== today()) return 0;
+      return landId ? ((d.lands || {})[landId] || 0) : d.done;
     },
-    countPlayed(id) {
-      const g = game(id), t = today();
-      g.day = { date: t, done: (g.day && g.day.date === t ? g.day.done : 0) + 1 };
+    countPlayed(landId) {
+      const s = load(), t = today();
+      if (!s.day || s.day.date !== t) s.day = { date: t, done: 0, lands: {} };
+      s.day.done++;
+      s.day.lands[landId] = (s.day.lands[landId] || 0) + 1;
+      save();
+    },
+    /* terre che si aprono dopo un'altra: una volta aperte restano aperte */
+    // true: aperta; false: l'adulto l'ha rimessa nella nebbia (non si riapre da sola); undefined: decide la regola
+    openedState(landId) { return (load().opened || {})[landId]; },
+    isOpened(landId) { return !!(load().opened || {})[landId]; },
+    setOpened(landId, on = true) {
+      const s = load();
+      s.opened = Object.assign({}, s.opened, { [landId]: on });
       save();
     },
     /* quale versione di un gioco apre una terra della mappa */

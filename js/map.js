@@ -46,7 +46,25 @@
       <ellipse cx="10" cy="40" rx="120" ry="55" fill="#F7F0DE"/><ellipse cx="-20" cy="-60" rx="70" ry="45" fill="#FBF6EA"/>
     </g>`;
 
+  const ZZZ = `<g fill="#fff" stroke="#2B2440" stroke-width="1.5" font-weight="800" font-family="Avenir Next, Nunito, sans-serif"><text class="mz" x="40" y="-60" font-size="26">z</text><text class="mz mz2" x="58" y="-84" font-size="34">Z</text></g>`;
+  const ZZZ_BABY = `<g fill="#fff" font-weight="800" font-family="Avenir Next, Nunito, sans-serif"><text class="mz" x="24" y="-62" font-size="20">z</text><text class="mz mz2" x="36" y="-80" font-size="26">Z</text></g>`;
+
+  function mapTorch(x, y, out) {
+    return `<g class="mtorch${out ? ' out' : ''}" transform="translate(${x},${y})">
+      <circle class="glow" r="26" fill="#FFD27A" opacity=".35"/>
+      <rect x="-5" y="0" width="10" height="34" rx="3" fill="#7A5434"/>
+      <path d="M-11,2 h22 l-4,8 h-14 z" fill="#5A3E26"/>
+      <g class="fire"><path d="M0,-26 C10,-14 12,-4 0,2 C-12,-4 -10,-14 0,-26 Z" fill="#F28A3B"/>
+      <path d="M0,-16 C5,-9 6,-3 0,1 C-6,-3 -5,-9 0,-16 Z" fill="#FFE08A"/></g>
+    </g>`;
+  }
+
   const CSS = `
+#map-root .mtorch .fire { transform-box: fill-box; transform-origin: 50% 100%; animation: mflick .4s ease-in-out infinite alternate; }
+@keyframes mflick { to { transform: scale(1.06, .92); } }
+#map-root .mtorch.out .fire, #map-root .mtorch.out .glow { display: none; }
+#map-root .land.asleep { filter: saturate(.6); }
+#map-root .baby.sleeping { animation: none; transform: rotate(8deg) translate(0, 6px); }
 #map-root { position:absolute; inset:0; background:#E8D6AE; }
 #map-root .land.ready { cursor:pointer; }
 #map-root .land.ready .ring { animation: landPulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
@@ -87,19 +105,30 @@
       d += ` Q${(a.x + b.x) / 2},${Math.max(a.y, b.y) + 90} ${b.x},${b.y}`;
     }
 
+    /* giornata: una torcia per partita (limite unico per tutta la mappa).
+       Finite le partite, la mappa è di notte: tutto dorme, resta il forziere. */
+    const day = Games.day();
     let landsSVG = '';
     let current = null;
     lands.forEach(l => {
       const p = POS[l.id];
       const gid = Games.forLand(l);
-      const ready = !!(gid && Games.get(gid));
-      if (ready && !current) current = l;
-      landsSVG += `<g class="land ${ready ? 'ready' : ''}" data-game="${ready ? gid : ''}" transform="translate(${p.x},${p.y})">
+      const exists = !!(gid && Games.get(gid)) && Games.isOpen(l);
+      const asleep = exists && Games.day(l.id).asleep;
+      const ready = exists && !asleep;
+      if (exists) current = l;
+      landsSVG += `<g class="land ${ready ? 'ready' : ''}${asleep ? ' asleep' : ''}" data-game="${ready ? gid : ''}" transform="translate(${p.x},${p.y})">
         ${ready ? '<ellipse class="ring" cx="0" cy="10" rx="160" ry="120" fill="none" stroke="#F2B632" stroke-width="8"/>' : ''}
         ${ART[l.id]}
-        ${ready ? '' : FOG}
+        ${exists ? '' : FOG}
+        ${asleep && l.id !== 'grotta' ? ZZZ : ''}
       </g>`;
     });
+    let torches = '';
+    if (day.limit > 0) {
+      const w = 70, x0 = 600 - (day.limit - 1) * w / 2;
+      for (let i = 0; i < day.limit; i++) torches += mapTorch(x0 + i * w, 70, i < day.done);
+    }
 
     /* forziere con le gemme raccolte. Nessun numero (niente punteggio visibile):
        il tesoro cresce a vista. Prime 24 gemme sul forziere, poi si spargono
@@ -132,8 +161,10 @@
         <!-- casa di partenza -->
         <g transform="translate(70,720)"><path d="M-34,10 L0,-36 L34,10 Z" fill="#D2553A"/><path d="M-10,10 L0,-8 L10,10 Z" fill="#7A2A1A"/></g>
         ${landsSVG}
-        <!-- il cucciolo sulla terra attuale -->
-        <g transform="translate(${cur.x - 120},${cur.y + 70})"><g class="baby">
+        <g class="torches">${torches}</g>
+        ${day.night ? '<rect class="nightVeil" width="1200" height="800" fill="#1E2346" opacity=".42"/>' : ''}
+        <!-- il cucciolo sulla terra attuale (di notte dorme) -->
+        <g transform="translate(${cur.x - 120},${cur.y + 70})">${day.night ? ZZZ_BABY : ''}<g class="baby${day.night ? ' sleeping' : ''}">
           <ellipse cx="0" cy="-20" rx="20" ry="17" fill="#5FAF5A"/><circle cx="14" cy="-42" r="15" fill="#5FAF5A"/>
           <circle cx="18" cy="-45" r="5" fill="#fff"/><circle cx="20" cy="-45" r="2.8" fill="#2B2440"/>
           <path d="M8,-56 l3,-9 l5,8 z" fill="#F2C46D"/><path d="M-18,-18 l-18,6 l18,4 z" fill="#4C9A48"/>

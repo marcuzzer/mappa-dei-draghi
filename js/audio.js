@@ -70,6 +70,16 @@
 
   const Sound = {
     unlock,
+    /* mattoncini per i suoni dei singoli giochi */
+    tone(type, f0, f1, dur, vol, when) { if (ctx) tone(type, f0, f1, dur, vol, when); },
+    noise(dur, type, freq, q, vol, attack, freqEnd) {
+      if (!ctx) return;
+      const t = ctx.currentTime, n = noise(dur, type, freq, q);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(vol, t + (attack || 0.02));
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      if (freqEnd) n.f.frequency.exponentialRampToValueAtTime(freqEnd, t + dur);
+    },
     startSnore() {
       if (!ctx || snoreTimer) return;
       snoreBreath();
