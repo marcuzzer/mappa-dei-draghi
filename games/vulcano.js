@@ -355,6 +355,13 @@
 #g-vulcano .torch .fire { transform-box: fill-box; transform-origin: 50% 100%; animation: vflick .4s ease-in-out infinite alternate; transition: opacity .9s; }
 @keyframes vflick { to { transform: scale(1.06,.92); } }
 #g-vulcano .torch.out .fire, #g-vulcano .torch.out .glowT { opacity:0; }
+#g-vulcano .torch.last .glowT { transform-box: fill-box; transform-origin: 50% 50%; animation: lastGlow 1.1s ease-in-out infinite alternate; }
+@keyframes lastGlow { from { transform: scale(.9); opacity: .3; } to { transform: scale(1.8); opacity: .8; } }
+#g-vulcano #cub.yawning .cubO, #g-vulcano #cub.yawning .cubEyeClosed { display:inline; }
+#g-vulcano #cub.yawning .cubEye, #g-vulcano #cub.yawning .cubMouth { display:none; }
+#g-vulcano #cub.yawning .cubO { transform-box: fill-box; transform-origin: 50% 50%; transform: scale(1.3,1.6); }
+#g-vulcano #cub.yawning #cubJump { animation: cubYawn 1.4s ease-in-out; }
+@keyframes cubYawn { 30%, 70% { transform: scale(1.05, 1.1); } }
 #g-vulcano .torch .wisp { opacity:0; }
 #g-vulcano .torch.going .wisp { animation: vwisp 1.8s ease-out forwards; transform-box: fill-box; }
 @keyframes vwisp { 0% { opacity:.9; transform: translateY(0); } 100% { opacity:0; transform: translateY(-40px); } }
@@ -437,9 +444,12 @@
       endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap')
     };
     drawNest(0);
+    const lastKind = Games.lastGame(LAND);
+    // ultima partita di oggi: l'ultima torcia accesa pulsa per tutta la partita
+    if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${ds.done}"]`); if (t) t.classList.add('last'); }
 
     state = {
-      mode: ds.asleep ? 'night' : 'ready', level: g.level, first: g.sessions.length === 0,
+      mode: ds.asleep ? 'night' : 'ready', level: g.level, first: g.sessions.length === 0, lastKind,
       puller: 'child', hornArmed: false,
       t: START_T, tVis: START_T, leverLocked: true, handleOff: 0, rechargeUntil: 0,
       gemIdx: 0, gems: 0, mold: [3, 6], lava: 'n', prevLava: 'n', moldPos: null,
@@ -576,6 +586,11 @@
     els.horn.setAttribute('opacity', who === 'adult' ? 1 : 0);
     bubbling();
     newGem();
+    // ultima partita: il cucciolo sbadiglia una volta, all'inizio
+    if (state.lastKind) later(() => {
+      els.cub.classList.add('yawning'); Sound.cubYawn();
+      later(() => els.cub.classList.remove('yawning'), 1400);
+    }, 500);
   }
 
   /* gorgoglio di fondo, fino a quando il vulcano si calma */

@@ -49,8 +49,8 @@
   const ZZZ = `<g fill="#fff" stroke="#2B2440" stroke-width="1.5" font-weight="800" font-family="Avenir Next, Nunito, sans-serif"><text class="mz" x="40" y="-60" font-size="26">z</text><text class="mz mz2" x="58" y="-84" font-size="34">Z</text></g>`;
   const ZZZ_BABY = `<g fill="#fff" font-weight="800" font-family="Avenir Next, Nunito, sans-serif"><text class="mz" x="24" y="-62" font-size="20">z</text><text class="mz mz2" x="36" y="-80" font-size="26">Z</text></g>`;
 
-  function mapTorch(x, y, out) {
-    return `<g class="mtorch${out ? ' out' : ''}" transform="translate(${x},${y})">
+  function mapTorch(x, y, out, last) {
+    return `<g class="mtorch${out ? ' out' : ''}${last ? ' last' : ''}" transform="translate(${x},${y})">
       <circle class="glow" r="26" fill="#FFD27A" opacity=".35"/>
       <rect x="-5" y="0" width="10" height="34" rx="3" fill="#7A5434"/>
       <path d="M-11,2 h22 l-4,8 h-14 z" fill="#5A3E26"/>
@@ -63,6 +63,8 @@
 #map-root .mtorch .fire { transform-box: fill-box; transform-origin: 50% 100%; animation: mflick .4s ease-in-out infinite alternate; }
 @keyframes mflick { to { transform: scale(1.06, .92); } }
 #map-root .mtorch.out .fire, #map-root .mtorch.out .glow { display: none; }
+#map-root .mtorch.last .glow { transform-box: fill-box; transform-origin: 50% 50%; animation: lastGlow 1.1s ease-in-out infinite alternate; }
+@keyframes lastGlow { from { transform: scale(.9); opacity: .3; } to { transform: scale(1.7); opacity: .75; } }
 #map-root .land.asleep { filter: saturate(.6); }
 #map-root .baby.sleeping { animation: none; transform: rotate(8deg) translate(0, 6px); }
 #map-root { position:absolute; inset:0; background:#E8D6AE; }
@@ -127,7 +129,7 @@
     let torches = '';
     if (day.limit > 0) {
       const w = 70, x0 = 600 - (day.limit - 1) * w / 2;
-      for (let i = 0; i < day.limit; i++) torches += mapTorch(x0 + i * w, 70, i < day.done);
+      for (let i = 0; i < day.limit; i++) torches += mapTorch(x0 + i * w, 70, i < day.done, day.limit - day.done === 1 && i === day.done);
     }
 
     /* forziere con le gemme raccolte. Nessun numero (niente punteggio visibile):

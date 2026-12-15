@@ -56,6 +56,15 @@
       const landFull = !!(land && land.maxPerDay && limit > 0 && landDone >= land.maxPerDay);
       return { limit, done, landDone, night, asleep: night || landFull };
     },
+    /* la partita che sta per cominciare è l'ultima? 'day': ultima della giornata; 'land': ultima in questa terra */
+    lastGame(landId) {
+      const d = this.day(landId);
+      if (d.limit <= 0 || d.asleep) return null;
+      if (d.done + 1 >= d.limit) return 'day';
+      const land = LANDS.find(l => l.id === landId);
+      if (land && land.maxPerDay && d.landDone + 1 >= land.maxPerDay) return 'land';
+      return null;
+    },
     LANDS
   };
 })();

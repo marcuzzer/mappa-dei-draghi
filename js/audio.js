@@ -111,6 +111,12 @@
       tone('triangle', 660, 660, 0.12, 0.25);
       tone('triangle', 880, 880, 0.18, 0.25, 0.12);
     },
+    /* sbadiglio piccolo del cucciolo: l'ultima partita di oggi */
+    cubYawn() {
+      if (!ctx) return;
+      tone('sine', 620, 330, 0.9, 0.12);
+      tone('triangle', 1240, 660, 0.9, 0.03);
+    },
     yawn() {
       if (!ctx) return;
       tone('sawtooth', 240, 90, 1.0, 0.12);

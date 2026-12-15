@@ -86,7 +86,7 @@
     return `<h2>Partite al giorno (tutta la mappa)</h2>
       <div class="row"><div class="choice" data-daylimit>${opts}</div>
       <span class="muted">Oggi: ${Store.playedToday()}${perLand ? ' (' + perLand + ')' : ''}</span></div>
-      <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: tutto dorme fino a domani e resta solo il forziere da guardare. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
+      <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: tutto dorme fino a domani e resta solo il forziere da guardare. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
   }
 
   /* terre che si aprono dopo un'altra (il vulcano dopo il drago) */
@@ -101,12 +101,29 @@
     }).join('');
   }
 
+  /* il file dei dati va dove decide l'adulto: AirDrop, File, Mail. Se la condivisione non c'è, si scarica */
+  async function shareData() {
+    const name = 'mappa-dati-' + Store.today() + '.json';
+    const json = Store.exportJSON();
+    try {
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;   // l'adulto ha chiuso la condivisione
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  }
+
   function render(container, onClose) {
     const defs = Games.all();
     container.innerHTML = `<div class="wrap">
       <button class="close primary">Torna alla mappa</button>
       <h1>Area genitori</h1>
-      <p class="muted">I dati restano solo su questo iPad.</p>
+      <p class="muted">I dati restano solo su questo iPad, a meno che non li mandiate voi (in fondo, "Manda i dati").</p>
       <p style="margin-top:16px">Gemme nel forziere: <b>${Store.get().gems}</b> (il bambino non vede il numero, vede il tesoro crescere)</p>
       ${daySection()}
       ${variantSection()}
@@ -130,7 +147,8 @@
         <li>Non sostituisce la mano: in strada restano la mano e le regole di sempre.</li>
       </ul>
       <h2>Dati</h2>
-      <div class="row"><button class="export">Mostra i dati (JSON)</button><button class="danger reset">Azzera tutto</button></div>
+      <div class="row"><button class="primary share">Manda i dati</button><button class="export">Mostra i dati (JSON)</button><button class="danger reset">Azzera tutto</button></div>
+      <p class="muted" style="font-size:14px">"Manda i dati" crea un file e apre la condivisione dell'iPad: scegliete AirDrop e il vostro Mac. "Azzera tutto" cancella gemme, partite, livelli e terre aperte; il limite di partite e la versione scelta restano.</p>
       <textarea class="dump" style="display:none" readonly></textarea>
     </div>`;
 
@@ -166,11 +184,12 @@
     container.querySelectorAll('[data-auto]').forEach(cb => {
       cb.addEventListener('change', () => { Store.game(cb.dataset.auto).auto = cb.checked; Store.save(); });
     });
+    container.querySelector('.share').addEventListener('click', () => shareData());
     container.querySelector('.export').addEventListener('click', () => {
       const t = container.querySelector('.dump'); t.style.display = 'block'; t.value = Store.exportJSON(); t.select();
     });
     container.querySelector('.reset').addEventListener('click', () => {
-      if (confirm('Cancellare gemme e partite da questo iPad?')) { Store.resetAll(); render(container, onClose); }
+      if (confirm('Cancellare gemme, partite, livelli e terre aperte da questo iPad? Il limite di partite e la versione scelta restano.')) { Store.resetAll(); render(container, onClose); }
     });
   }
 

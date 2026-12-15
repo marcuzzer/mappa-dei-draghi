@@ -1,5 +1,5 @@
 /* Salvataggio dei progressi, solo sul dispositivo (localStorage).
-   Nessun dato esce dall'iPad. Se il browser non permette il salvataggio,
+   Nessun dato esce dall'iPad, se non lo manda l'adulto dall'area genitori. Se il browser non permette il salvataggio,
    il gioco funziona lo stesso e i progressi durano fino alla chiusura. */
 (function () {
   const KEY = 'mappa-dei-draghi.v1';
@@ -83,6 +83,12 @@
       save();
     },
     exportJSON() { return JSON.stringify(load(), null, 2); },
-    resetAll() { memory = blank(); save(); }
+    /* cancella gemme, partite, livelli e terre aperte; il limite di partite e la versione scelta restano */
+    resetAll() {
+      const old = load(), fresh = blank();
+      if (old.dayLimit !== undefined) fresh.dayLimit = old.dayLimit;
+      if (old.landGame) fresh.landGame = old.landGame;
+      memory = fresh; save();
+    }
   };
 })();

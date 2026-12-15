@@ -80,7 +80,7 @@
   function torchSVG(x, y, i, out) {
     return `<g class="torch${out ? ' out' : ''}" data-i="${i}" transform="translate(${x},${y})">
       <g class="fire">
-        <circle r="90" fill="url(#torchGlow)"/>
+        <circle class="tglow" r="90" fill="url(#torchGlow)"/>
         <path class="flame" d="M0,-42 C18,-18 14,0 0,4 C-14,0 -18,-18 0,-42 Z" fill="#FFB347"/>
         <path class="flame inner" d="M0,-24 C8,-10 6,0 0,2 C-6,0 -8,-10 0,-24 Z" fill="#FFE08A"/>
       </g>
@@ -232,7 +232,8 @@
         <path d="M24,-90 l6,-14 l6,14 z" fill="#F2C46D"/>
         <g class="cubEye"><circle cx="28" cy="-72" r="8" fill="#fff"/><circle cx="31" cy="-72" r="4.5" fill="#2B2440"/><circle cx="32.5" cy="-74" r="1.6" fill="#fff"/></g>
         <path class="cubEyeClosed" d="M21,-71 q7,6 14,0" fill="none" stroke="#2E5E2B" stroke-width="3" stroke-linecap="round"/>
-        <path d="M38,-54 q6,4 12,0" fill="none" stroke="#2E5E2B" stroke-width="2.5" stroke-linecap="round"/>
+        <path class="cubMouth" d="M38,-54 q6,4 12,0" fill="none" stroke="#2E5E2B" stroke-width="2.5" stroke-linecap="round"/>
+        <ellipse class="cubYawn" cx="44" cy="-53" rx="5" ry="8" fill="#2E5E2B"/>
         <g id="cheeks"><circle cx="36" cy="-57" r="9" fill="#8FD07F"/></g>
       </g>
       <!-- versione B: il sasso con gli occhi che sbirciano -->
@@ -282,6 +283,13 @@
 #g-drago .torch.out .fire { opacity: 0; }
 #g-drago .torch .wisp { opacity: 0; transform-box: fill-box; transform-origin: 50% 100%; }
 #g-drago .torch.going .wisp { animation: wisp 1.8s ease-out forwards; }
+#g-drago .torch.last .tglow { transform-box: fill-box; transform-origin: 50% 50%; animation: lastGlow 1.1s ease-in-out infinite alternate; }
+@keyframes lastGlow { from { transform: scale(.8); opacity: .5; } to { transform: scale(1.35); opacity: 1; } }
+#g-drago .cubYawn { opacity: 0; }
+#g-drago #hero.yawning .cubYawn, #g-drago #hero.yawning .cubEyeClosed { opacity: 1; }
+#g-drago #hero.yawning .cubEye, #g-drago #hero.yawning .cubMouth { opacity: 0; }
+#g-drago #hero.yawning #heroJump { animation: cubYawn 1.4s ease-in-out; }
+@keyframes cubYawn { 30%, 70% { transform: scale(1.05, 1.1); } }
 @keyframes flick { from { transform: scale(1,1); } to { transform: scale(.88,1.12); } }
 @keyframes wisp { 0% { opacity:.8; transform: translate(0,0) scale(.6); } 100% { opacity:0; transform: translate(8px,-60px) scale(1.5); } }
 
@@ -439,6 +447,7 @@
       const ds = Games.day(LAND);
       const limit = ds.limit, done = ds.done, night = ds.asleep;
       const torches = (TORCHES[limit] || TORCHES[0]).map(([x, y], i) => torchSVG(x, y, i, limit > 0 && i < done)).join('');
+      const lastKind = Games.lastGame(LAND);
 
       container.innerHTML = `<div id="g-drago" class="v${VARIANT}">${sceneSVG(torches)}
         <button class="kid-btn corner" aria-label="Mappa">${ICON_MAP}</button>
@@ -457,6 +466,8 @@
         pileGems: q('#pileGems'), path: q('#path'),
         start: root.querySelector('.start'), endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap')
       };
+      // ultima partita di oggi: l'ultima torcia accesa pulsa per tutta la partita
+      if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${done}"]`); if (t) t.classList.add('last'); }
 
       // pietre del sentiero e gemme sul mucchio
       let stones = '';
@@ -470,7 +481,7 @@
       drawNest(0);
 
       state = {
-        mode: night ? 'night' : 'ready', level: g.level, cfg: LEVELS[g.level] || LEVELS[1],
+        mode: night ? 'night' : 'ready', level: g.level, cfg: LEVELS[g.level] || LEVELS[1], lastKind,
         pointers: new Set(), tickles: new Set(), paused: false,
         x: 0, gems: 0, phase: 'sleep', phaseStart: 0, phaseEnd: 0,
         lockedUntil: 0, recoverUntil: 0, reliefUntil: 0, needsRelease: false,
@@ -545,6 +556,11 @@
       setPhase('sleep', long ? LONG_SLEEP : FIRST_SLEEP);
       Sound.startSnore();
       raf = requestAnimationFrame(loop);
+      // ultima partita: il cucciolo sbadiglia una volta, all'inizio
+      if (state.lastKind) later(() => {
+        els.hero.classList.add('yawning'); Sound.cubYawn();
+        later(() => els.hero.classList.remove('yawning'), 1400);
+      }, 500);
     }
 
     function setPhase(p, dur) {
