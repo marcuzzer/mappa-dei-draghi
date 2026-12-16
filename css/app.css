@@ -73,9 +73,9 @@ html, body {
 .parents textarea { width: 100%; height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 8px; border-radius: 8px; border: 1px solid #CFC6B4; }
 .parents .close { position: sticky; top: 0; float: right; }
 
-/* modalità prova dell'adulto: una fascia ben visibile su ogni schermata */
+/* modalità debug dell'adulto: una fascia ben visibile su ogni schermata */
 body.test-mode::before {
-  content: 'MODALITÀ PROVA: partite e gemme non contano';
+  content: 'DEBUG: partite e gemme non contano';
   position: fixed; z-index: 9999; left: 50%; transform: translateX(-50%);
   top: env(safe-area-inset-top); padding: 4px 14px; border-radius: 0 0 10px 10px;
   background: repeating-linear-gradient(45deg, #E8742A 0 12px, #D0601C 12px 24px);
@@ -83,3 +83,9 @@ body.test-mode::before {
   pointer-events: none;
 }
 .parents .testbox { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: #FFF1E3; border: 2px solid #E8742A; }
+.parents .switch { position: relative; display: inline-block; width: 56px; height: 32px; }
+.parents .switch input { opacity: 0; width: 0; height: 0; }
+.parents .switch .slider { position: absolute; inset: 0; background: #CFC6B4; border-radius: 16px; transition: background .2s; cursor: pointer; }
+.parents .switch .slider::before { content: ''; position: absolute; width: 26px; height: 26px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: transform .2s; }
+.parents .switch input:checked + .slider { background: #E8742A; }
+.parents .switch input:checked + .slider::before { transform: translateX(24px); }

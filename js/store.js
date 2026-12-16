@@ -3,7 +3,7 @@
    il gioco funziona lo stesso e i progressi durano fino alla chiusura. */
 (function () {
   const KEY = 'mappa-dei-draghi.v1';
-  /* modalità prova dell'adulto: un profilo a parte, con le sue gemme, partite e livelli.
+  /* modalità debug dell'adulto: un profilo a parte, con le sue gemme, partite e livelli.
      Dura qualche ora e poi si chiude da sola, così il bambino non ci gioca per sbaglio. */
   const TEST_KEY = 'mappa-dei-draghi.prova';
   const MODE_KEY = 'mappa-dei-draghi.prova-fino';
@@ -35,7 +35,7 @@
     }
     if (!memory.games) memory.games = {};
     if (typeof memory.gems !== 'number') memory.gems = 0;
-    if (test && memory.dayLimit === undefined) memory.dayLimit = 0;   // in prova, senza limite finché l'adulto non lo cambia
+    if (test && memory.dayLimit === undefined) memory.dayLimit = 0;   // in debug, senza limite finché l'adulto non lo cambia
     return memory;
   }
 
@@ -59,7 +59,7 @@
 
   window.Store = {
     get: load,
-    /* modalità prova */
+    /* modalità debug */
     isTest() { return test; },
     testUntil,
     refreshMode,
@@ -116,7 +116,7 @@
     },
     exportJSON() { return JSON.stringify(load(), null, 2); },
     /* cancella gemme, partite, livelli e terre aperte; il limite di partite e la versione scelta restano.
-       In modalità prova cancella solo il profilo di prova. */
+       In modalità debug cancella solo il profilo di debug. */
     resetAll() {
       const old = load(), fresh = blank();
       if (old.dayLimit !== undefined) fresh.dayLimit = old.dayLimit;
