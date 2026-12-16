@@ -3,28 +3,47 @@
    il gioco funziona lo stesso e i progressi durano fino alla chiusura. */
 (function () {
   const KEY = 'mappa-dei-draghi.v1';
+  /* modalità prova dell'adulto: un profilo a parte, con le sue gemme, partite e livelli.
+     Dura qualche ora e poi si chiude da sola, così il bambino non ci gioca per sbaglio. */
+  const TEST_KEY = 'mappa-dei-draghi.prova';
+  const MODE_KEY = 'mappa-dei-draghi.prova-fino';
+  const TEST_HOURS = 3;
   let memory = null;
+  let test = false;   // si ricontrolla solo aprendo la mappa, mai a metà partita
 
   function blank() {
     return { gems: 0, games: {} };
   }
 
+  function testUntil() {
+    try { const t = +localStorage.getItem(MODE_KEY); return t > Date.now() ? t : 0; } catch (e) { return 0; }
+  }
+
+  function refreshMode() {
+    const t = !!testUntil();
+    if (t !== test) { test = t; memory = null; }
+    return test;
+  }
+
   function load() {
     if (memory) return memory;
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(test ? TEST_KEY : KEY);
       memory = raw ? JSON.parse(raw) : blank();
     } catch (e) {
       memory = blank();
     }
     if (!memory.games) memory.games = {};
     if (typeof memory.gems !== 'number') memory.gems = 0;
+    if (test && memory.dayLimit === undefined) memory.dayLimit = 0;   // in prova, senza limite finché l'adulto non lo cambia
     return memory;
   }
 
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch (e) { /* va bene così */ }
+    try { localStorage.setItem(test ? TEST_KEY : KEY, JSON.stringify(memory)); } catch (e) { /* va bene così */ }
   }
+
+  refreshMode();
 
   function game(id, defaults) {
     const s = load();
@@ -40,6 +59,19 @@
 
   window.Store = {
     get: load,
+    /* modalità prova */
+    isTest() { return test; },
+    testUntil,
+    refreshMode,
+    startTest() {
+      try { localStorage.setItem(MODE_KEY, String(Date.now() + TEST_HOURS * 3600 * 1000)); } catch (e) { return false; }
+      refreshMode();
+      return test;
+    },
+    stopTest() {
+      try { localStorage.removeItem(MODE_KEY); } catch (e) { /* va bene così */ }
+      refreshMode();
+    },
     save,
     game,
     today,
@@ -83,7 +115,8 @@
       save();
     },
     exportJSON() { return JSON.stringify(load(), null, 2); },
-    /* cancella gemme, partite, livelli e terre aperte; il limite di partite e la versione scelta restano */
+    /* cancella gemme, partite, livelli e terre aperte; il limite di partite e la versione scelta restano.
+       In modalità prova cancella solo il profilo di prova. */
     resetAll() {
       const old = load(), fresh = blank();
       if (old.dayLimit !== undefined) fresh.dayLimit = old.dayLimit;

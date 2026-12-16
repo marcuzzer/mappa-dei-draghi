@@ -72,3 +72,14 @@ html, body {
 .parents .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 4px 0 2px; vertical-align: middle; }
 .parents textarea { width: 100%; height: 160px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; padding: 8px; border-radius: 8px; border: 1px solid #CFC6B4; }
 .parents .close { position: sticky; top: 0; float: right; }
+
+/* modalità prova dell'adulto: una fascia ben visibile su ogni schermata */
+body.test-mode::before {
+  content: 'MODALITÀ PROVA: partite e gemme non contano';
+  position: fixed; z-index: 9999; left: 50%; transform: translateX(-50%);
+  top: env(safe-area-inset-top); padding: 4px 14px; border-radius: 0 0 10px 10px;
+  background: repeating-linear-gradient(45deg, #E8742A 0 12px, #D0601C 12px 24px);
+  color: #fff; font: 600 13px/1.4 -apple-system, system-ui, sans-serif; letter-spacing: .03em;
+  pointer-events: none;
+}
+.parents .testbox { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: #FFF1E3; border: 2px solid #E8742A; }

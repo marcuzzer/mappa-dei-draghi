@@ -101,9 +101,27 @@
     }).join('');
   }
 
+  /* modalità prova: un profilo a parte per l'adulto, che non tocca quello del bambino */
+  function testSection() {
+    if (Store.isTest()) {
+      const until = new Date(Store.testUntil()).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+      return `<div class="testbox"><h2 style="margin-top:0">Modalità prova attiva (fino alle ${until})</h2>
+        <p>Siete nel profilo di prova: gemme, partite, livelli e torce qui sono separati da quelli del bambino. Tutte le terre con un gioco sono aperte e, se non lo cambiate, non c'è limite di partite. Potete scegliere il livello di ogni gioco qui sotto.</p>
+        <div class="row"><button class="primary test-stop">Esci dalla modalità prova</button><button class="test-reset">Ricomincia la prova da zero</button></div>
+        <p class="muted" style="font-size:14px">Alle ${until} la prova si chiude da sola, la prossima volta che si torna alla mappa. Tornati al profilo del bambino, ritrovate tutto com'era.</p></div>`;
+    }
+    return `<h2>Modalità prova (per l'adulto)</h2>
+      <p class="muted">Per provare i giochi e i livelli senza toccare gemme, partite e livelli del bambino. Si apre un profilo a parte, con tutte le terre aperte e senza limite di partite. Sullo schermo compare una fascia arancione. Si chiude da sola dopo 3 ore.</p>
+      <div class="row"><button class="test-start">Entra in modalità prova</button></div>`;
+  }
+
+  function openAllLands() {
+    Games.LANDS.filter(l => l.opensAfter && Games.forLand(l)).forEach(l => Store.setOpened(l.id, true));
+  }
+
   /* il file dei dati va dove decide l'adulto: AirDrop, File, Mail. Se la condivisione non c'è, si scarica */
   async function shareData() {
-    const name = 'mappa-dati-' + Store.today() + '.json';
+    const name = 'mappa-dati-' + (Store.isTest() ? 'prova-' : '') + Store.today() + '.json';
     const json = Store.exportJSON();
     try {
       const file = new File([json], name, { type: 'application/json' });
@@ -122,9 +140,10 @@
     const defs = Games.all();
     container.innerHTML = `<div class="wrap">
       <button class="close primary">Torna alla mappa</button>
-      <h1>Area genitori</h1>
+      <h1>Area genitori${Store.isTest() ? ' (prova)' : ''}</h1>
       <p class="muted">I dati restano solo su questo iPad, a meno che non li mandiate voi (in fondo, "Manda i dati").</p>
-      <p style="margin-top:16px">Gemme nel forziere: <b>${Store.get().gems}</b> (il bambino non vede il numero, vede il tesoro crescere)</p>
+      ${testSection()}
+      <p style="margin-top:16px">Gemme nel forziere${Store.isTest() ? ' di prova' : ''}: <b>${Store.get().gems}</b> (il bambino non vede il numero, vede il tesoro crescere)</p>
       ${daySection()}
       ${variantSection()}
       ${openSection()}
@@ -184,12 +203,26 @@
     container.querySelectorAll('[data-auto]').forEach(cb => {
       cb.addEventListener('change', () => { Store.game(cb.dataset.auto).auto = cb.checked; Store.save(); });
     });
+    const rerender = () => { document.body.classList.toggle('test-mode', Store.isTest()); render(container, onClose); };
+    const tStart = container.querySelector('.test-start');
+    if (tStart) tStart.addEventListener('click', () => {
+      if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità prova non è disponibile.'); return; }
+      openAllLands(); rerender();
+    });
+    const tStop = container.querySelector('.test-stop');
+    if (tStop) tStop.addEventListener('click', () => { Store.stopTest(); rerender(); });
+    const tReset = container.querySelector('.test-reset');
+    if (tReset) tReset.addEventListener('click', () => {
+      if (confirm('Ricominciare la prova da zero? Si cancella solo il profilo di prova, quello del bambino non si tocca.')) { Store.resetAll(); openAllLands(); rerender(); }
+    });
     container.querySelector('.share').addEventListener('click', () => shareData());
     container.querySelector('.export').addEventListener('click', () => {
       const t = container.querySelector('.dump'); t.style.display = 'block'; t.value = Store.exportJSON(); t.select();
     });
     container.querySelector('.reset').addEventListener('click', () => {
-      if (confirm('Cancellare gemme, partite, livelli e terre aperte da questo iPad? Il limite di partite e la versione scelta restano.')) { Store.resetAll(); render(container, onClose); }
+      const msg = Store.isTest() ? 'Cancellare il profilo di prova? Quello del bambino non si tocca.'
+        : 'Attenzione: si cancella il tesoro del bambino (gemme, partite, livelli e terre aperte) e non si può recuperare. Il limite di partite e la versione scelta restano. Per provare i giochi usate invece la modalità prova. Cancellare?';
+      if (confirm(msg)) { Store.resetAll(); if (Store.isTest()) openAllLands(); render(container, onClose); }
     });
   }
 

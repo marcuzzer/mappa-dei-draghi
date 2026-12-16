@@ -8,9 +8,11 @@
 
   function show(name) {
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
+    document.body.classList.toggle('test-mode', Store.isTest());
   }
 
   function openMap() {
+    Store.refreshMode();   // la modalità prova scade da sola: si ricontrolla qui, mai a metà partita
     screens.game.innerHTML = '';
     MapScreen.render(screens.map, openGame, openParents);
     show('map');
@@ -24,6 +26,7 @@
   }
 
   function openParents() {
+    Store.refreshMode();
     ParentsScreen.render(screens.parents, openMap);
     show('parents');
     screens.parents.scrollTop = 0;
