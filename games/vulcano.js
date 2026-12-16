@@ -13,10 +13,11 @@
 
    Livelli (il bambino non li vede), una variabile per livello:
    1  stampo enorme, fisso
-   2  stampo più piccolo
-   3  lo stampo cambia posto a ogni gemma
-   4  la lava cambia una volta per partita (densa o fluida)
-   5  la lava cambia a ogni gemma
+   2  stampo grande e lontano: dalla partenza si arriva corti, basta alzare la leva
+   3  stampo più piccolo
+   4  lo stampo cambia posto a ogni gemma
+   5  la lava cambia una volta per partita (densa o fluida)
+   6  la lava cambia a ogni gemma
    ===================================================================== */
 (function () {
   const ID = 'vulcano', LAND = 'vulcano';
@@ -24,10 +25,11 @@
   const GEMS_PER_GAME = 3;
   const LEVELS = {
     1: { mold: [3, 6] },
-    2: { mold: [5, 6] },
-    3: { move: true },
-    4: { lava: 'once' },
-    5: { lava: 'each' }
+    2: { mold: [5, 7] },   // dalla leva su 4 il primo tiro arriva corto: basta alzarla, si impara la direzione
+    3: { mold: [5, 6] },
+    4: { move: true },
+    5: { lava: 'once' },
+    6: { lava: 'each' }
   };
   const MOLDS = { A: [2, 3], B: [4, 5], C: [6, 7] };
   const SHIFT = { n: 0, d: -1, f: 1 };                  // densa arriva una tacca meno lontano, fluida una in più
@@ -176,6 +178,7 @@
       <g id="twig" opacity="0"><path d="M-30,-120 L-4,-58" stroke="#7A5434" stroke-width="6" stroke-linecap="round"/><circle cx="-4" cy="-58" r="6" fill="${LAVA.n}" class="twigTip"/></g>
     </g>
     <g id="knob"><g id="knobInner">
+      <rect class="knobGlow" x="-74" y="-49" width="148" height="98" rx="32" fill="#FFE08A" opacity="0"/>
       <rect x="-60" y="-35" width="120" height="70" rx="22" fill="#F2B632" stroke="#6B4A2E" stroke-width="6"/>
       <circle cx="0" cy="0" r="12" fill="#6B4A2E"/>
     </g></g>
@@ -299,6 +302,8 @@
 #g-vulcano #knobInner.wiggle, #g-vulcano #handleInner.wiggle, #g-vulcano #hornInner.wiggle { animation: wig .2s ease-in-out 1; transform-box: fill-box; transform-origin: 50% 50%; }
 @keyframes wig { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 #g-vulcano #handle .readyGlow { transition: opacity .3s; }
+#g-vulcano #knob.attn .knobGlow { animation: knobAttn 1s ease-in-out infinite alternate; }
+@keyframes knobAttn { from { opacity: .25; } to { opacity: .95; } }
 #g-vulcano #handle.ready .readyGlow { opacity:.8; animation: rg 1.2s ease-in-out infinite alternate; }
 @keyframes rg { from { opacity:.35; } to { opacity:.85; } }
 #g-vulcano #handle.locked #handleInner rect:first-of-type { fill:#9C8F86; }
@@ -618,12 +623,15 @@
       else if (i === 1) { const c = ['d', 'f'].filter(breaks); state.lava = pick(c.length ? c : ['d', 'f']); }
       // gemma 3: resta la lava della gemma 2
     } else {
-      // livello 5: diversa dalla precedente, a caso, senza garanzia
+      // livello 6: diversa dalla precedente, a caso, senza garanzia
       state.lava = pick(['n', 'd', 'f'].filter(l => l !== (i === 0 ? 'n' : state.prevLava)));
     }
   }
 
   function newGem() {
+    state.leverCall = false; els.knob.classList.remove('attn');
+    // la maniglia, rimasta giù dopo la gemma, risale da sola
+    if (state.handleOff > 0) { const from = state.handleOff; tween(600, k => setHandle(from * (1 - k))); }
     planGem();
     state.shots = 0; state.fails = 0; state.lastShotT = null; state.lastOutcome = null;
     state.afterFail = false; state.firstMoveJudged = true; state.lit = []; litBands();
@@ -676,8 +684,9 @@
     if (!state) return;
     const locked = handleLocked();
     els.handle.classList.toggle('locked', locked);
-    els.handle.classList.toggle('ready', !locked);
-    if (!locked && state.wasLocked) S.ready();
+    // dopo un tiro non riuscito la maniglia si ricarica in silenzio: a chiamare è la leva
+    els.handle.classList.toggle('ready', !locked && !state.leverCall);
+    if (!locked && state.wasLocked && !state.leverCall) S.ready();
     state.wasLocked = locked;
   }
 
@@ -720,6 +729,7 @@
       drag = { type: 'lever', id: e.pointerId };
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
       if (!state.firstTouchAt && state.traceAt) state.firstTouchAt = now();
+      if (state.leverCall) { state.wasLocked = true; callLever(false); }
       leverTo(tFromY(p.y), true);
       return;
     }
@@ -835,6 +845,7 @@
     state.leverLocked = true;
     state.hornArmed = false; els.horn.classList.remove('armed');
     hideHint(state.hint);
+    state.leverCall = false; els.knob.classList.remove('attn');
     els.handle.classList.remove('ready'); els.handle.classList.add('locked'); state.wasLocked = true;
     setHandle(HANDLE_RUN);
     S.clonk();
@@ -971,9 +982,19 @@
     S.glu();
     tween(1000, k => setHandle(HANDLE_RUN * (1 - k)));
     later(updateHandle, 1020);
+    // l'attenzione va alla leva: il pomo si accende e il cucciolo la guarda
+    callLever(true);
+    setPose('look'); later(() => { if (state && state.mode === 'aim') setPose('idle'); }, 1300);
     // dopo 3 tentativi non riusciti: aiuto preciso e zampa del drago
     if (state.fails >= 3 && !state.paw) autoHelp();
     if (state.pendingLeave) { state.pendingLeave = false; leave(); }
+  }
+
+  /* richiamo sulla leva dopo un tiro non riuscito: finisce al primo tocco della leva o al tiro */
+  function callLever(on) {
+    state.leverCall = on;
+    els.knob.classList.toggle('attn', on);
+    updateHandle();
   }
 
   function autoHelp() {
@@ -1259,14 +1280,14 @@
     _debug: () => state,   // solo per i test automatici
     guide: [
       'Il cucciolo vuole riempire uno stampo di lava: la leva decide quanto lontano arriva la palla (più alta, più lontano), la maniglia la fa partire. Il risultato dipende solo dalla leva, mai da come si tira la maniglia.',
-      'Un tiro che non riesce lascia un sasso sulla riva e la leva resta dov\'era: servono per capire cosa cambiare. La gemma è uguale dopo uno o quattro tiri, e il bambino non vede mai un conteggio.',
+      'Un tiro che non riesce lascia un sasso sulla riva e la leva resta dov\'era, con il pomo che si illumina finché il bambino non la tocca: servono per capire cosa cambiare. La gemma è uguale dopo uno o quattro tiri, e il bambino non vede mai un conteggio.',
       'Dopo tre tiri non riusciti il drago grande aiuta e il quarto riesce. Toccando la testa del drago si chiede un aiuto: illumina la leva, non tira mai al posto suo. Chiamarlo è una scelta.',
       'All\'inizio il bambino sceglie chi tira la maniglia: mano piccola, tira lui; mano grande, tirate voi, ma solo dopo che lui ha suonato il corno. Il "via!" è suo. Ogni tanto sbagliate una volta con calma e riprovate.',
       'Quando non riesce, non dite "hai sbagliato" e non date la soluzione: dite "È arrivata quasi lì. Cosa cambiamo?". Altre frasi: "Hai provato un altro modo, ed è servito." "Sì, è difficile. Il vulcano è fatto così. Ancora una o aiuto?"',
       'Da evitare: "sei un campione", "dai, è facile!", dire la tacca giusta. Se dà la colpa al gioco o a voi, non dategli ragione e non discutete.',
       'Il numero di partite lo decidete voi prima di cominciare, non quando lui vuole smettere. Se esce subito dopo un tiro non riuscito, il gioco offre una volta "un\'ultima facile"; se rifiuta, si esce senza commenti.',
       'Il gioco serve davvero se "Quasi! Cosa cambio?" si dice anche fuori dallo schermo (canestro, costruzioni, vestirsi), mai dopo un rimprovero. Altri bambini giocano solo se li invita lui: fanno il tifo, mai a turni sulla leva.',
-      'Livelli: 1 stampo grande; 2 stampo piccolo; 3 lo stampo cambia posto; 4 la lava cambia una volta (densa, rosso scuro, va meno lontano; fluida, gialla, va più lontano); 5 la lava cambia a ogni gemma. Sale dopo due partite di fila con al massimo 2 tiri per gemma, al massimo una volta al giorno; scende se servono più di 3 tiri per gemma o se esce dopo un tiro non riuscito.'
+      'Livelli: 1 stampo grande; 2 stampo grande ma più lontano, si impara in che verso spostare la leva; 3 stampo piccolo; 4 lo stampo cambia posto; 5 la lava cambia una volta (densa, rosso scuro, va meno lontano; fluida, gialla, va più lontano); 6 la lava cambia a ogni gemma. Sale dopo due partite di fila con al massimo 2 tiri per gemma, al massimo una volta al giorno; scende se servono più di 3 tiri per gemma o se esce dopo un tiro non riuscito.'
     ]
   });
 })();
