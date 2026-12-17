@@ -38,7 +38,7 @@
   const START_T = 4;
   const BALL_Y = 664, BALL_R = 26, BANK_Y = 622;
   const CUB_X = 770, NEST_X = 905, ROCK_Y = 470;
-  const HELP = { x: 1040, y: 140 }, HORN = { x: 220, y: 690 };
+  const HELP = { x: 1040, y: 140 };
   const LEVER_X = 370, BUCKET_X = 490, HINGE_X = 600;
   const HANDLE_X = 610, HANDLE_Y0 = 250, HANDLE_RUN = 200, HANDLE_FIRE = 170;
   const EDGE_X = 0.07, EDGE_BOTTOM = 0.08;
@@ -75,7 +75,6 @@
     blow() { Sound.noise(0.6, 'bandpass', 700, 1, 0.16, 0.08, 400); },
     blob() { Sound.tone('sine', 160, 90, 0.22, 0.14); },
     plic() { Sound.tone('sine', 900, 1500, 0.08, 0.1); Sound.tone('sine', 1100, 1700, 0.08, 0.08, 0.1); },
-    horn() { Sound.tone('sawtooth', 392, 392, 0.22, 0.06); Sound.tone('sine', 392, 392, 0.22, 0.1); Sound.tone('sawtooth', 523, 523, 0.36, 0.06, 0.26); Sound.tone('sine', 523, 523, 0.36, 0.1, 0.26); },
     sigh() { Sound.noise(1.3, 'bandpass', 700, 1.5, 0.18, 0.3, 300); Sound.tone('sine', 300, 200, 1.2, 0.05); },
     ting() { Sound.tone('sine', 2093, 2093, 0.25, 0.06); },
     pof() { Sound.noise(0.12, 'lowpass', 900, 1, 0.18); },
@@ -263,12 +262,6 @@
   </g>
   <g id="gust" opacity="0" fill="#F4F0F8"></g>
 
-  <!-- corno: con la "mano grande" la maniglia la tira l'adulto, il via lo dà il bambino -->
-  <g id="horn" transform="translate(${HORN.x},${HORN.y})" opacity="0">
-    <circle r="58" fill="#FFF3D6" stroke="#C9A97A" stroke-width="4"/>
-    <g id="hornInner"><path d="M-34,14 C-20,-20 10,-30 34,-30 L34,10 C14,8 -8,20 -20,30 Z" fill="#E8B04A" stroke="#7A5434" stroke-width="5" stroke-linejoin="round"/>
-    <ellipse cx="34" cy="-10" rx="8" ry="20" fill="#7A5434"/></g>
-  </g>
 
   ${torches}
   <g id="tiles"></g>
@@ -299,7 +292,7 @@
 #g-vulcano .band { transition: opacity .3s; }
 #g-vulcano .band.lit { opacity:.6; animation: bandLit 1.2s ease-in-out infinite alternate; }
 @keyframes bandLit { from { opacity:.35; } to { opacity:.75; } }
-#g-vulcano #knobInner.wiggle, #g-vulcano #handleInner.wiggle, #g-vulcano #hornInner.wiggle { animation: wig .2s ease-in-out 1; transform-box: fill-box; transform-origin: 50% 50%; }
+#g-vulcano #knobInner.wiggle, #g-vulcano #handleInner.wiggle { animation: wig .2s ease-in-out 1; transform-box: fill-box; transform-origin: 50% 50%; }
 @keyframes wig { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
 #g-vulcano #handle .readyGlow { transition: opacity .3s; }
 #g-vulcano #knob.attn .knobGlow { animation: knobAttn 1s ease-in-out infinite alternate; }
@@ -324,8 +317,6 @@
 #g-vulcano .tile { cursor:pointer; }
 #g-vulcano .tile.pulse rect { animation: tilePulse .5s ease-in-out 2; }
 @keyframes tilePulse { 50% { fill:#FFE08A; } }
-#g-vulcano #horn.pulse #hornInner { animation: wig .25s ease-in-out 2; transform-box: fill-box; transform-origin: 50% 50%; }
-#g-vulcano #horn.armed circle { fill:#FFE08A; }
 /* cucciolo */
 #g-vulcano #cubJump, #g-vulcano #cubInner, #g-vulcano #cubHead { transform-box: fill-box; }
 #g-vulcano #cubInner { transform-origin: 50% 100%; }
@@ -428,8 +419,7 @@
     container.innerHTML = `<div id="g-vulcano">${sceneSVG(torches)}
       <button class="kid-btn corner" aria-label="Mappa">${ICON_MAP}</button>
       <div class="startBox">
-        <button class="kid-btn start child${g.puller !== 'adult' ? ' last' : ''}" aria-label="Gioca">${handIcon(1)}</button>
-        <button class="kid-btn start adult${g.puller === 'adult' ? ' last' : ''}" aria-label="Gioca insieme">${handIcon(1.5)}</button>
+        <button class="kid-btn start child last" aria-label="Gioca">${handIcon(1)}</button>
       </div>
       <div class="askBox"><button class="kid-btn easy" aria-label="Ancora una">${ICON_EASY}</button><button class="kid-btn askMap" aria-label="Mappa">${ICON_MAP}</button></div>
       <div class="endBtns"><button class="kid-btn again" aria-label="Ancora">${ICON_AGAIN}</button><button class="kid-btn home" aria-label="Mappa">${ICON_MAP}</button></div>
@@ -444,7 +434,7 @@
       moldG: q('#moldG'), traces: q('#traces'), steam: q('#steam'), ball: q('#ball'), fly: q('#fly'), sparks: q('#sparks'),
       cub: q('#cub'), cubFlip: q('#cubFlip'), carry: q('#carry'), nestGems: q('#nestGems'), nestLight: q('#nestLight'),
       dHead: q('#dHead'), paw: q('#paw'), pawHand: q('#pawHand'), pawArm: q('#pawArm'), gust: q('#gust'),
-      horn: q('#horn'), hornInner: q('#hornInner'), tiles: q('#tiles'), handHint: q('#handHint'), handHintInner: q('#handHintInner'), night: q('#night'), knobSparks: q('#knobSparks'),
+      tiles: q('#tiles'), handHint: q('#handHint'), handHintInner: q('#handHintInner'), night: q('#night'), knobSparks: q('#knobSparks'),
       startBox: root.querySelector('.startBox'), askBox: root.querySelector('.askBox'),
       endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap')
     };
@@ -455,7 +445,6 @@
 
     state = {
       mode: ds.asleep ? 'night' : 'ready', level: g.level, first: g.sessions.length === 0, lastKind,
-      puller: 'child', hornArmed: false,
       t: START_T, tVis: START_T, leverLocked: true, handleOff: 0, rechargeUntil: 0,
       gemIdx: 0, gems: 0, mold: [3, 6], lava: 'n', prevLava: 'n', moldPos: null,
       shape: 'dragon', shapeChosen: false,
@@ -475,10 +464,9 @@
     els.endBtns.querySelector('.home').addEventListener('click', () => leave());
     root.querySelector('.bigMap').addEventListener('click', () => leave());
     els.endBtns.querySelector('.again').addEventListener('click', () => {
-      Sound.tap(); const c = ctx, who = state.puller; unmount(); mount(container, c); startGame(who);
+      Sound.tap(); const c = ctx; unmount(); mount(container, c); startGame();
     });
-    root.querySelector('.start.child').addEventListener('click', () => { Sound.unlock(); startGame('child'); });
-    root.querySelector('.start.adult').addEventListener('click', () => { Sound.unlock(); startGame('adult'); });
+    root.querySelector('.start.child').addEventListener('click', () => { Sound.unlock(); startGame(); });
     root.querySelector('.easy').addEventListener('click', () => acceptEasy());
     root.querySelector('.askMap').addEventListener('click', () => { Sound.tap(); state.m.exitAfterFail = true; exitNow(); });
 
@@ -582,13 +570,10 @@
   function pulse(el, cls) { el.classList.remove(cls || 'pulse'); void el.getBBox(); el.classList.add(cls || 'pulse'); later(() => el.classList.remove(cls || 'pulse'), 1100); }
 
   /* ---------------- partita ---------------- */
-  function startGame(who) {
+  function startGame() {
     if (!state || state.mode !== 'ready') return;
-    const g = store();
-    state.puller = who; g.puller = who; Store.save();
     els.startBox.style.display = 'none';
     state.mode = 'aim';
-    els.horn.setAttribute('opacity', who === 'adult' ? 1 : 0);
     bubbling();
     newGem();
     // ultima partita: il cucciolo sbadiglia una volta, all'inizio
@@ -678,7 +663,7 @@
   }
 
   function handleLocked() {
-    return state.mode !== 'aim' || now() < state.rechargeUntil || !state.shapeChosen || (state.puller === 'adult' && !state.hornArmed);
+    return state.mode !== 'aim' || now() < state.rechargeUntil || !state.shapeChosen;
   }
   function updateHandle() {
     if (!state) return;
@@ -721,8 +706,6 @@
     if (tile) { chooseShape(tile.dataset.shape); return; }
     // aiuto: la testa del drago
     if (Math.hypot(p.x - HELP.x, p.y - HELP.y) < 72) { askHelp(); return; }
-    // corno: il via per l'adulto
-    if (state.puller === 'adult' && Math.hypot(p.x - HORN.x, p.y - HORN.y) < 62) { blowHorn(); return; }
     // leva
     if (p.x > LEVER_X - 76 && p.x < LEVER_X + 76 && p.y > 110 && p.y < 760) {
       if (state.leverLocked || state.mode !== 'aim') { wiggle(els.knobInner); return; }
@@ -737,7 +720,6 @@
     if (Math.abs(p.x - HANDLE_X) < 90 && Math.abs(p.y - (HANDLE_Y0 + state.handleOff)) < 70) {
       if (handleLocked()) {
         if (state.mode === 'aim' && !state.shapeChosen) [...els.tiles.querySelectorAll('.tile')].forEach(t => pulse(t));
-        else if (state.mode === 'aim' && state.puller === 'adult' && !state.hornArmed) pulse(els.horn);
         else wiggle(els.handleInner);
         return;
       }
@@ -822,13 +804,6 @@
   function litBands() {
     svg.querySelectorAll('.band').forEach(b => b.classList.toggle('lit', state.lit.includes(+b.dataset.t)));
   }
-  function blowHorn() {
-    if (state.mode !== 'aim' || state.hornArmed) return;
-    S.horn();
-    state.hornArmed = true;
-    els.horn.classList.add('armed');
-    updateHandle();
-  }
 
   /* ---------------- il tiro ---------------- */
   function outcomeOf(s) {
@@ -843,7 +818,6 @@
     const t = state.t, s = t + lavaShift(), out = outcomeOf(s);
     state.mode = 'roll';
     state.leverLocked = true;
-    state.hornArmed = false; els.horn.classList.remove('armed');
     hideHint(state.hint);
     state.leverCall = false; els.knob.classList.remove('attn');
     els.handle.classList.remove('ready'); els.handle.classList.add('locked'); state.wasLocked = true;
@@ -1224,7 +1198,6 @@
       completed,
       gems: state.gems,
       seconds: Math.round((Date.now() - state.startedAt) / 1000),
-      puller: state.puller,
       shots: shotsTotal,
       triesPerGem: triesPerGem(),
       adjRight: m.adjRight, adjAfterFail: m.adjAfterFail, adj: m.adj, repeats: m.repeats,
@@ -1282,7 +1255,7 @@
       'Il cucciolo vuole riempire uno stampo di lava: la leva decide quanto lontano arriva la palla (più alta, più lontano), la maniglia la fa partire. Il risultato dipende solo dalla leva, mai da come si tira la maniglia.',
       'Un tiro che non riesce lascia un sasso sulla riva e la leva resta dov\'era, con il pomo che si illumina finché il bambino non la tocca: servono per capire cosa cambiare. La gemma è uguale dopo uno o quattro tiri, e il bambino non vede mai un conteggio.',
       'Dopo tre tiri non riusciti il drago grande aiuta e il quarto riesce. Toccando la testa del drago si chiede un aiuto: illumina la leva, non tira mai al posto suo. Chiamarlo è una scelta.',
-      'All\'inizio il bambino sceglie chi tira la maniglia: mano piccola, tira lui; mano grande, tirate voi, ma solo dopo che lui ha suonato il corno. Il "via!" è suo. Ogni tanto sbagliate una volta con calma e riprovate.',
+      'Leva e maniglia le usa il bambino. L\'adulto sta accanto, guarda con lui e non tocca la leva.',
       'Quando non riesce, non dite "hai sbagliato" e non date la soluzione: dite "È arrivata quasi lì. Cosa cambiamo?". Altre frasi: "Hai provato un altro modo, ed è servito." "Sì, è difficile. Il vulcano è fatto così. Ancora una o aiuto?"',
       'Da evitare: "sei un campione", "dai, è facile!", dire la tacca giusta. Se dà la colpa al gioco o a voi, non dategli ragione e non discutete.',
       'Il numero di partite lo decidete voi prima di cominciare, non quando lui vuole smettere. Se esce subito dopo un tiro non riuscito, il gioco offre una volta "un\'ultima facile"; se rifiuta, si esce senza commenti.',
