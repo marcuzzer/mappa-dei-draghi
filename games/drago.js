@@ -433,7 +433,7 @@
 
     const later = (fn, ms) => { const t = setTimeout(() => { if (state) fn(); }, ms); timers.push(t); return t; };
     const store = () => Store.game(ID);
-    const guidedLeft = () => { const g = store(); return g.guidedLeft === undefined ? GUIDED : g.guidedLeft; };
+    const guidedLeft = () => { if (Store.skipIntro()) return 0; const g = store(); return g.guidedLeft === undefined ? GUIDED : g.guidedLeft; };
     const holding = () => state.pointers.size > 0;
     const active = () => holding() && !state.needsRelease;   // il bambino sta guidando il cucciolo
 
@@ -550,7 +550,7 @@
       state.mode = 'play';
       state.last = performance.now();
       // prima partita in assoluto e prima partita dopo una salita di livello: sonno lungo
-      const long = g.longSleepNext || g.sessions.length === 0;
+      const long = g.longSleepNext || (g.sessions.length === 0 && !Store.skipIntro());
       state.justUp = !!g.longSleepNext;   // prima partita dopo una salita: spinta normale
       if (g.longSleepNext) { g.longSleepNext = false; Store.save(); }
       setPhase('sleep', long ? LONG_SLEEP : FIRST_SLEEP);

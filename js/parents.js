@@ -109,6 +109,8 @@
       <div class="row"><label class="switch"><input type="checkbox" class="test-toggle" ${on ? 'checked' : ''}><span class="slider"></span></label>
       <strong>${on ? 'Attiva fino alle ' + until : 'Spenta'}</strong></div>
       ${on ? `<p>Siete nel profilo di debug: gemme, partite, livelli e torce qui sono separati da quelli del bambino. Tutte le terre con un gioco sono aperte e, se non lo cambiate, non c'è limite di partite. Il livello di ogni gioco si sceglie qui sotto.</p>
+      <div class="row"><label><input type="checkbox" class="test-intro" ${Store.get().showIntro ? 'checked' : ''}> Mostra le introduzioni della prima partita</label></div>
+      <p class="muted" style="font-size:14px">Spento: si gioca subito al livello scelto. Acceso: come un bambino alla prima partita (nel drago le prime due veglie aspettano che il dito si stacchi e il cucciolo cammina sul posto; nel vulcano la prima gemma ha la leva già giusta e una mano mostra i gesti).</p>
       <div class="row"><button class="test-reset">Ricomincia il debug da zero</button></div>
       <p class="muted" style="font-size:14px">Alle ${until} si spegne da sola, la prossima volta che si torna alla mappa. Spenta, ritrovate il profilo del bambino com'era.</p>`
       : `<p class="muted">Per provare giochi e livelli senza toccare gemme, partite e livelli del bambino. Si apre un profilo a parte, con tutte le terre aperte e senza limite di partite. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
@@ -210,6 +212,8 @@
       } else Store.stopTest();
       rerender();
     });
+    const tIntro = container.querySelector('.test-intro');
+    if (tIntro) tIntro.addEventListener('change', () => Store.setShowIntro(tIntro.checked));
     const tReset = container.querySelector('.test-reset');
     if (tReset) tReset.addEventListener('click', () => {
       if (confirm('Ricominciare il debug da zero? Si cancella solo il profilo di debug, quello del bambino non si tocca.')) { Store.resetAll(); openAllLands(); rerender(); }

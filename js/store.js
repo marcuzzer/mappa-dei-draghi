@@ -68,6 +68,10 @@
       refreshMode();
       return test;
     },
+    /* in debug, di solito si saltano le introduzioni della prima partita (veglie guidate, aiuti);
+       l'adulto le riaccende per vederle */
+    skipIntro() { return test && !load().showIntro; },
+    setShowIntro(on) { load().showIntro = !!on; save(); },
     stopTest() {
       try { localStorage.removeItem(MODE_KEY); } catch (e) { /* va bene così */ }
       refreshMode();

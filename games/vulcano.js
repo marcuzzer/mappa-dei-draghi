@@ -444,7 +444,7 @@
     if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${ds.done}"]`); if (t) t.classList.add('last'); }
 
     state = {
-      mode: ds.asleep ? 'night' : 'ready', level: g.level, first: g.sessions.length === 0, lastKind,
+      mode: ds.asleep ? 'night' : 'ready', level: g.level, first: g.sessions.length === 0 && !Store.skipIntro(), lastKind,
       t: START_T, tVis: START_T, leverLocked: true, handleOff: 0, rechargeUntil: 0,
       gemIdx: 0, gems: 0, mold: [3, 6], lava: 'n', prevLava: 'n', moldPos: null,
       shape: 'dragon', shapeChosen: false,
