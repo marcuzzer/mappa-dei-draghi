@@ -974,9 +974,11 @@
     }
 
     /* ---------------- livello e misure ---------------- */
-    /* Il livello sale dopo 2 partite di fila quasi senza errori (almeno 4 risvegli,
+    /* Contano solo i risvegli in cui camminava (o ha ripreso a camminare a drago sveglio):
+       quelli in cui era già fermo non contano né in bene né in male.
+       Il livello sale dopo 2 partite di fila quasi senza errori (almeno 4 risvegli in cui camminava,
        almeno 4 su 5 senza essere visto), al massimo uno al giorno; scende se il drago
-       lo ha visto in più di un terzo dei risvegli. Il bambino non vede mai il livello. */
+       lo ha visto in più di un terzo di quei risvegli. Il bambino non vede mai il livello. */
     /* la draghina: sale dopo 3 partite buone di fila, al massimo una volta ogni 2 giorni.
        Partita buona: almeno 2 risvegli in cui camminava, in almeno 2 su 3 si è fermata da sola, nessun ritocco col drago sveglio.
        Scende se il drago la vede in più di un terzo dei risvegli in cui camminava. */
@@ -999,11 +1001,12 @@
       if (!g.auto) return;
       const m = state.m;
       if (state.lilla) { adaptLilla(g, m); return; }
-      if (!m.awakes) return;
-      if (m.caught > m.awakes / 3) {
+      const tried = m.awakes - m.idle;
+      if (!tried) return;
+      if (m.caught > tried / 3) {
         if (g.level > 1) g.level--;
         g.streak = 0;
-      } else if (m.awakes >= 4 && (m.awakes - m.caught) / m.awakes >= 0.8) {
+      } else if (tried >= 4 && (tried - m.caught) / tried >= 0.8) {
         g.streak = (g.streak || 0) + 1;
         if (g.streak >= 2 && g.level < Object.keys(LEVELS).length && g.lastUp !== Store.today()) {
           g.level++; g.streak = 0; g.lastUp = Store.today(); g.longSleepNext = true;
