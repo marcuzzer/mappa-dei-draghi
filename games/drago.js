@@ -37,6 +37,19 @@
     5: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22 },
     6: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25 }
   };
+  /* livelli della draghina (secondo giocatore), più facili del livello 1; dopo P3 continua con 1-6.
+     P0: ogni veglia è guidata, il drago aspetta sempre che il dito si stacchi. */
+  const LILLA_LEVELS = {
+    P0: { warn: 2500, awake: [1500, 2000], grace: 1500, stir: 0, allGuided: true },
+    P1: { warn: 2500, awake: [1500, 2000], grace: 1500, stir: 0 },
+    P2: { warn: 2500, awake: [1500, 2000], grace: 900, stir: 0 },
+    P3: { warn: 1600, awake: [1500, 2000], grace: 900, stir: 0 }
+  };
+  const ALL_LEVELS = Object.assign({}, LILLA_LEVELS, LEVELS);
+  const LADDER = { verde: [1, 2, 3, 4, 5, 6], lilla: ['P0', 'P1', 'P2', 'P3', 1, 2, 3, 4, 5, 6] };
+  // fissi per la draghina: sentiero di 60 passi (cestino più vicino, stessa velocità), spinta di 10 passi,
+  // 4 veglie guidate, sonno lungo nelle prime 3 partite, se ritocca col drago sveglio la vede dopo 0,5 s
+  const LILLA = { start: 40, back: 10, guided: 4, longGames: 3, retouch: 500, nestX: 282 };
   const SPEED = 9;                   // passi al secondo (il sentiero è 100 passi), uguale a tutti i livelli
   const SLEEP = [3500, 5500];        // durata del sonno
   const FIRST_SLEEP = 6000;          // primo sonno di ogni partita
@@ -90,7 +103,7 @@
     </g>`;
   }
 
-  function sceneSVG(torches) {
+  function sceneSVG(torches, lilla) {
     return `
 <svg class="stage" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet" xmlns="${NS}">
   <defs>
@@ -134,15 +147,22 @@
   <g id="path" fill="#5C5072"></g>
 
   <!-- il nido del cucciolo: qui finiscono le gemme della partita -->
-  <g id="nest" transform="translate(${NEST_X},${GROUND_Y}) scale(1.3)">
+  <g id="nest" transform="translate(${lilla ? LILLA.nestX : NEST_X},${GROUND_Y}) scale(1.3)">
     <circle id="nestLight" cx="0" cy="-20" r="95" fill="url(#nestGlow)" opacity="0"/>
-    <ellipse cx="0" cy="-6" rx="58" ry="18" fill="#5E4330"/>
+    ${lilla ? `<!-- il cestino di vimini della draghina -->
+    <path d="M-46,-14 C-42,-74 42,-74 46,-14" fill="none" stroke="#8B5E2B" stroke-width="7" stroke-linecap="round"/>
+    <ellipse cx="0" cy="-10" rx="54" ry="13" fill="#6B4A2E"/>
+    <g id="nestGems"></g>
+    <path d="M-58,-8 L58,-8 L46,24 L-46,24 Z" fill="#D9A45B" stroke="#8B5E2B" stroke-width="4" stroke-linejoin="round"/>
+    <g fill="none" stroke="#B07A38" stroke-width="3.5" stroke-linecap="round"><path d="M-54,4 H54"/><path d="M-50,15 H50"/></g>
+    <g stroke="#8B5E2B" stroke-width="3" stroke-linecap="round"><path d="M-30,-6 V22"/><path d="M0,-6 V22"/><path d="M30,-6 V22"/></g>
+    <rect x="-61" y="-14" width="122" height="9" rx="4.5" fill="#C48A45" stroke="#8B5E2B" stroke-width="3"/>` : `<ellipse cx="0" cy="-6" rx="58" ry="18" fill="#5E4330"/>
     <g id="nestGems"></g>
     <ellipse cx="0" cy="6" rx="64" ry="16" fill="#8B6440"/>
     <g fill="none" stroke="#B48A5A" stroke-width="4" stroke-linecap="round">
       <path d="M-58,2 q20,10 40,2"/><path d="M-30,10 q24,6 46,-2"/><path d="M10,4 q22,8 46,-4"/>
       <path d="M-50,-2 l-12,-6"/><path d="M52,-4 l12,-8"/>
-    </g>
+    </g>`}
   </g>
 
   <!-- mucchio del tesoro -->
@@ -433,7 +453,8 @@
 
     const later = (fn, ms) => { const t = setTimeout(() => { if (state) fn(); }, ms); timers.push(t); return t; };
     const store = () => Store.game(ID);
-    const guidedLeft = () => { if (Store.skipIntro()) return 0; const g = store(); return g.guidedLeft === undefined ? GUIDED : g.guidedLeft; };
+    const lillaNow = () => Store.profile() === 'lilla';
+    const guidedLeft = () => { if (Store.skipIntro()) return 0; const g = store(); return g.guidedLeft === undefined ? (lillaNow() ? LILLA.guided : GUIDED) : g.guidedLeft; };
     const holding = () => state.pointers.size > 0;
     const active = () => holding() && !state.needsRelease;   // il bambino sta guidando il cucciolo
 
@@ -449,7 +470,8 @@
       const torches = (TORCHES[limit] || TORCHES[0]).map(([x, y], i) => torchSVG(x, y, i, limit > 0 && i < done)).join('');
       const lastKind = Games.lastGame(LAND);
 
-      container.innerHTML = `<div id="g-drago" class="v${VARIANT}">${sceneSVG(torches)}
+      const lilla = lillaNow(), start = lilla ? LILLA.start : 0;
+      container.innerHTML = `<div id="g-drago" class="v${VARIANT}">${sceneSVG(torches, lilla)}
         <button class="kid-btn corner" aria-label="Mappa">${ICON_MAP}</button>
         <button class="start" aria-label="Inizia">${ICON_PLAY}</button>
         <div class="endBtns"><button class="kid-btn again" aria-label="Ancora">${ICON_AGAIN}</button><button class="kid-btn home" aria-label="Mappa">${ICON_MAP}</button></div>
@@ -481,17 +503,21 @@
       drawNest(0);
 
       state = {
-        mode: night ? 'night' : 'ready', level: g.level, cfg: LEVELS[g.level] || LEVELS[1], lastKind,
+        mode: night ? 'night' : 'ready', level: g.level, cfg: ALL_LEVELS[g.level] || LEVELS[1], lastKind,
+        lilla, start, nestX: lilla ? LILLA.nestX : NEST_X,
         pointers: new Set(), tickles: new Set(), paused: false,
-        x: 0, gems: 0, phase: 'sleep', phaseStart: 0, phaseEnd: 0,
+        x: start, gems: 0, phase: 'sleep', phaseStart: 0, phaseEnd: 0,
         lockedUntil: 0, recoverUntil: 0, reliefUntil: 0, needsRelease: false,
         celebrating: false, celebPose: 'idle', pose: 'idle', holdStart: 0,
         cyc: null, guidedWait: false, hmmAt: 0, stirActive: false,
         lastStep: 0, last: 0, firstSleep: true, hintShown: true,
-        m: { awakes: 0, stopWarn: 0, stopAwake: 0, idle: 0, caught: 0, guided: 0, stirs: 0, stirStops: 0, reactions: [] },
+        m: { awakes: 0, stopWarn: 0, stopAwake: 0, idle: 0, caught: 0, guided: 0, stirs: 0, stirStops: 0, reactions: [],
+          walk: 0, walkOk: 0, retouch: 0 },
         startedAt: Date.now(), logged: false
       };
       els.big.setAttribute('class', 'sleep');
+      // la draghina al posto del cucciolo (le stesse parti, più piccola)
+      if (lilla) { els.heroInner.innerHTML = `<g transform="scale(${Characters.heroScale('lilla')})">${Characters.heroParts('lilla')}</g>`; placeHero(); }
 
       root.querySelector('.corner').addEventListener('click', () => leave());
       els.endBtns.querySelector('.home').addEventListener('click', () => leave());
@@ -550,7 +576,7 @@
       state.mode = 'play';
       state.last = performance.now();
       // prima partita in assoluto e prima partita dopo una salita di livello: sonno lungo
-      const long = g.longSleepNext || (g.sessions.length === 0 && !Store.skipIntro());
+      const long = g.longSleepNext || (g.sessions.length < (state.lilla ? LILLA.longGames : 1) && !Store.skipIntro());
       state.justUp = !!g.longSleepNext;   // prima partita dopo una salita: spinta normale
       if (g.longSleepNext) { g.longSleepNext = false; Store.save(); }
       setPhase('sleep', long ? LONG_SLEEP : FIRST_SLEEP);
@@ -572,7 +598,7 @@
       if (p === 'stir') { Sound.snort(); state.m.stirs++; state.stirActive = active(); }
       if (p === 'warn') {
         Sound.stopSnore(); Sound.pop(); Sound.stirring();
-        state.cyc = { guided: guidedLeft() > 0, holdAtWarn: active(), holdAtAwake: false, waited: false, caught: false, reaction: null };
+        state.cyc = { guided: !!state.cfg.allGuided || guidedLeft() > 0, holdAtWarn: active(), holdAtAwake: false, waited: false, caught: false, reaction: null, retouch: false };
         state.guidedWait = false;
       }
       if (p === 'awake') { Sound.awake(); state.cyc.holdAtAwake = active(); state.hmmAt = now + 900; }
@@ -610,9 +636,12 @@
       const c = state.cyc, m = state.m, now = performance.now();
       if (!c) return;
       const stopped = !active();
+      // risvegli in cui camminava: si è fermato da solo (senza essere visto e senza che il drago aspettasse)?
+      if (c.holdAtWarn || c.holdAtAwake) { m.walk++; if (!c.caught && !c.waited) m.walkOk++; }
+      if (c.retouch) m.retouch++;
       if (c.guided) {
         m.guided++;
-        if (stopped && (c.holdAtWarn || c.holdAtAwake || c.waited)) {
+        if (!state.cfg.allGuided && stopped && (c.holdAtWarn || c.holdAtAwake || c.waited)) {
           const g = store(); g.guidedLeft = Math.max(0, guidedLeft() - 1); Store.save();
         }
       } else {
@@ -647,7 +676,7 @@
           !state.celebrating && now >= state.lockedUntil) {
         const pressedAfter = state.holdStart > state.phaseStart;
         const since = pressedAfter ? now - state.holdStart : now - state.phaseStart;
-        if (since > (pressedAfter ? 250 : state.cfg.grace)) caught(now);
+        if (since > (pressedAfter ? (state.lilla ? LILLA.retouch : 250) : state.cfg.grace)) caught(now);
       }
 
       const walk = active() && !state.celebrating && now >= state.lockedUntil &&
@@ -699,6 +728,8 @@
       if (e.clientX < w * EDGE_X || e.clientX > w * (1 - EDGE_X) || e.clientY > h * (1 - EDGE_BOTTOM)) return;
       Sound.unlock();
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+      // ritocco con il drago sveglio: si conta (anche se poi non viene visto)
+      if (state.pointers.size === 0 && state.phase === 'awake' && state.cyc) state.cyc.retouch = true;
       if (state.pointers.size === 0) state.holdStart = performance.now();
       state.pointers.add(e.pointerId);
       if (state.hintShown) { state.hintShown = false; showHint(els.hint, false); }
@@ -743,7 +774,7 @@
       state.cyc.caught = true;
       // spinta più lunga solo al livello 6, mai due volte nello stesso viaggio,
       // mai nella prima partita dopo una salita, mai oltre il nido
-      const back = (state.tripCaught || state.justUp) ? BACK : (state.cfg.back || BACK);
+      const back = state.lilla ? LILLA.back : (state.tripCaught || state.justUp) ? BACK : (state.cfg.back || BACK);
       state.tripCaught = true;
       const slideMs = Math.round(back * SLIDE_MS_PER_STEP);
       state.lockedUntil = now + Math.max(1300, 250 + slideMs);
@@ -759,7 +790,7 @@
           { transform: 'translate(-50px,-6px) scale(1.35)', opacity: 0 }
         ], { duration: 1100, easing: 'ease-out' });
       } catch (_) {}
-      const from = state.x, to = Math.max(0, state.x - back), t0 = now + 250;
+      const from = state.x, to = Math.max(state.start, state.x - back), t0 = now + 250;
       const slide = (t) => {
         if (!state || state.mode !== 'play') return;
         const k = Math.max(0, Math.min(1, (t - t0) / slideMs));
@@ -813,7 +844,7 @@
       const step = (t) => {
         if (!state || state.mode !== 'play') return;
         const k = Math.min(1, (t - t0) / DUR);
-        state.x = from * (1 - k);
+        state.x = state.start + (from - state.start) * (1 - k);
         placeHero();
         if (t - lastHop > 350) { Sound.hop(); lastHop = t; }
         if (k < 1) requestAnimationFrame(step); else putInNest();
@@ -825,7 +856,7 @@
       els.carry.setAttribute('opacity', 0);
       drawNest(state.gems);
       Sound.melody(state.gems === 1 ? 3 : state.gems === 2 ? 5 : 8);
-      sparks(NEST_X, GROUND_Y - 40);
+      sparks(state.nestX, GROUND_Y - 40);
       state.celebPose = 'idle';
       if (state.gems >= GEMS_PER_GAME) { later(finish, 300); return; }
       later(() => { state.celebrating = false; }, 450);
@@ -946,10 +977,28 @@
     /* Il livello sale dopo 2 partite di fila quasi senza errori (almeno 4 risvegli,
        almeno 4 su 5 senza essere visto), al massimo uno al giorno; scende se il drago
        lo ha visto in più di un terzo dei risvegli. Il bambino non vede mai il livello. */
+    /* la draghina: sale dopo 3 partite buone di fila, al massimo una volta ogni 2 giorni.
+       Partita buona: almeno 2 risvegli in cui camminava, in almeno 2 su 3 si è fermata da sola, nessun ritocco col drago sveglio.
+       Scende se il drago la vede in più di un terzo dei risvegli in cui camminava. */
+    function adaptLilla(g, m) {
+      const ladder = LADDER.lilla, i = Math.max(0, ladder.indexOf(g.level));
+      if (!m.walk) return;
+      if (m.caught > m.walk / 3) { if (i > 0) g.level = ladder[i - 1]; g.streak = 0; }
+      else if (m.walk >= 2 && m.walkOk / m.walk >= 2 / 3 && !m.retouch) {
+        g.streak = (g.streak || 0) + 1;
+        const gap = g.lastUp ? Math.round((new Date(Store.today()) - new Date(g.lastUp)) / 86400000) : 99;
+        if (g.streak >= 3 && i < ladder.length - 1 && gap >= 2) {
+          g.level = ladder[i + 1]; g.streak = 0; g.lastUp = Store.today(); g.longSleepNext = true;
+        }
+      } else g.streak = 0;
+      Store.save();
+    }
+
     function adapt() {
       const g = store();
       if (!g.auto) return;
       const m = state.m;
+      if (state.lilla) { adaptLilla(g, m); return; }
       if (!m.awakes) return;
       if (m.caught > m.awakes / 3) {
         if (g.level > 1) g.level--;
@@ -984,7 +1033,8 @@
         guided: m.guided,
         stirs: m.stirs,
         stirStops: m.stirStops,
-        avgReaction: r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : null
+        avgReaction: r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : null,
+        walk: m.walk, walkOk: m.walkOk, retouch: m.retouch
       });
       if (completed) adapt();
     }
@@ -1012,6 +1062,7 @@
       'Se il drago lo vede muoversi, una nuvoletta lo spinge indietro di qualche passo e il cucciolo si siede. È una scena corta e sempre uguale. Le gemme prese restano.',
       'Le prime due volte che il drago si sveglia, il gioco aspetta che il dito si stacchi e una mano mostra il gesto: il primo incontro con la regola riesce.',
       'I bordi dello schermo non contano, così la mano che regge l\'iPad non fa muovere il cucciolo.',
+      'Draghina (secondo giocatore): sentiero più corto (il cestino è più vicino, stessa velocità), spinta di 10 passi, 4 veglie guidate. Livelli più facili prima dell\'1: P0 (ogni veglia è guidata: il drago aspetta sempre che il dito si stacchi), P1 (preavviso 2,5 s, sveglia 1,5-2 s, 1,5 s per fermarsi), P2 (0,9 s per fermarsi), P3 (preavviso 1,6 s). Sale dopo 3 partite buone di fila, al massimo ogni 2 giorni. Gioca sempre con un adulto accanto.',
       'Livelli: ognuno cambia una cosa sola (preavviso più corto, veglie più lunghe, meno tempo per fermarsi, falsi allarmi al livello 5, al livello 6 se il drago lo vede torna un po’ più indietro). Sale dopo due partite di fila andate bene, al massimo una volta al giorno; scende se il drago lo vede spesso.'
     ];
 
@@ -1021,6 +1072,8 @@
       variantLabel: opts.variantLabel,
       skill: 'Inibizione e attesa',
       levels: LEVELS,
+      levelsFor: p => LADDER[p === 'lilla' ? 'lilla' : 'verde'],
+      startLevel: p => (p === 'lilla' ? 'P0' : 1),
       mount, unmount,
       _debug: () => state,   // solo per i test automatici
       guide: common.concat(opts.guide)

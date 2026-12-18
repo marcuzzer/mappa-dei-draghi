@@ -8,11 +8,30 @@
   const TEST_KEY = 'mappa-dei-draghi.prova';
   const MODE_KEY = 'mappa-dei-draghi.prova-fino';
   const TEST_HOURS = 3;
+  /* due giocatori: 'verde' (il cucciolo, i dati di sempre) e 'lilla' (la draghina), ognuno con il suo salvataggio.
+     La casa ricorda se la draghina è attiva e chi sta giocando. In debug ci sono sempre tutti e due. */
+  const HOME_KEY = 'mappa-dei-draghi.casa';
+  const PROFILES = ['verde', 'lilla'];
   let memory = null;
   let test = false;   // si ricontrolla solo aprendo la mappa, mai a metà partita
+  let profile = 'verde';
 
   function blank() {
     return { gems: 0, games: {} };
+  }
+
+  function home() {
+    try { const h = JSON.parse(localStorage.getItem(HOME_KEY)); return h && typeof h === 'object' ? h : {}; } catch (e) { return {}; }
+  }
+  function setHome(patch) {
+    try { localStorage.setItem(HOME_KEY, JSON.stringify(Object.assign(home(), patch))); } catch (e) { /* va bene così */ }
+  }
+  const twoOn = () => test || !!home().lilla;
+  const keyFor = (p, t) => (t ? TEST_KEY : KEY) + (p === 'lilla' ? '.lilla' : '');
+  function pickProfile() {
+    const h = home(), want = test ? h.chiProva : h.chi;
+    const p = twoOn() && PROFILES.includes(want) ? want : 'verde';
+    if (p !== profile) { profile = p; memory = null; }
   }
 
   function testUntil() {
@@ -22,13 +41,14 @@
   function refreshMode() {
     const t = !!testUntil();
     if (t !== test) { test = t; memory = null; }
+    pickProfile();
     return test;
   }
 
   function load() {
     if (memory) return memory;
     try {
-      const raw = localStorage.getItem(test ? TEST_KEY : KEY);
+      const raw = localStorage.getItem(keyFor(profile, test));
       memory = raw ? JSON.parse(raw) : blank();
     } catch (e) {
       memory = blank();
@@ -40,14 +60,19 @@
   }
 
   function save() {
-    try { localStorage.setItem(test ? TEST_KEY : KEY, JSON.stringify(memory)); } catch (e) { /* va bene così */ }
+    try { localStorage.setItem(keyFor(profile, test), JSON.stringify(memory)); } catch (e) { /* va bene così */ }
   }
 
   refreshMode();
 
   function game(id, defaults) {
     const s = load();
-    if (!s.games[id]) s.games[id] = Object.assign({ level: 1, auto: true, sessions: [] }, defaults || {});
+    if (!s.games[id]) {
+      // il livello di partenza può dipendere dal profilo (la draghina comincia da P0)
+      const def = window.Games && Games.get(id);
+      const level = def && def.startLevel ? def.startLevel(profile) : 1;
+      s.games[id] = Object.assign({ level, auto: true, sessions: [] }, defaults || {});
+    }
     return s.games[id];
   }
 
@@ -79,8 +104,91 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  const localDay = iso => { const d = new Date(iso); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  // toglie la torcia di una partita finita oggi (quando passa all'altro profilo o non conta)
+  function torchBack(s, sess, landId) {
+    if (!sess.completed || localDay(sess.date) !== today() || !s.day || s.day.date !== today()) return;
+    s.day.done = Math.max(0, s.day.done - 1);
+    if (landId && s.day.lands) s.day.lands[landId] = Math.max(0, (s.day.lands[landId] || 0) - 1);
+  }
+
+  /* dati di un profilo senza cambiare chi gioca (per la schermata di scelta e l'area genitori) */
+  function peek(p) {
+    if (p === profile) return load();
+    try { const raw = localStorage.getItem(keyFor(p, test)); const d = raw ? JSON.parse(raw) : null; return d && typeof d === 'object' ? d : blank(); } catch (e) { return blank(); }
+  }
+  /* torce di oggi: lui 3; lei 1 al giorno la prima settimana, poi 2 (se l'adulto non ha scelto un numero) */
+  const daysSince = iso => Math.floor((new Date(today()) - new Date(iso)) / 86400000);
+  const limitOf = (d, p) => {
+    if (d.dayLimit !== undefined) return d.dayLimit;
+    if (test) return 0;
+    if (p === 'lilla') return d.firstDay && daysSince(d.firstDay) >= 7 ? 2 : 1;
+    return 3;
+  };
+  const doneOf = d => (d.day && d.day.date === today() ? d.day.done : 0);
+
   window.Store = {
     get: load,
+    /* ---- due giocatori ---- */
+    profile() { return profile; },
+    twoPlayers: twoOn,
+    lillaOn() { return !!home().lilla; },
+    setLillaOn(on) {
+      setHome({ lilla: !!on });
+      if (!on && !test) { setHome({ chi: 'verde' }); }
+      pickProfile();
+    },
+    setProfile(p) {
+      if (!PROFILES.includes(p) || (p === 'lilla' && !twoOn())) return false;
+      setHome(test ? { chiProva: p } : { chi: p });
+      pickProfile();
+      return true;
+    },
+    /* partite fatte oggi e limite di un profilo, senza cambiarlo */
+    dayOf(p) {
+      const d = peek(p), limit = limitOf(d, p), done = doneOf(d);
+      return { limit, done, night: limit > 0 && done >= limit };
+    },
+    gemsOf(p) { return peek(p).gems || 0; },
+    /* area genitori: una partita giocata sul profilo sbagliato passa all'altro, con la sua torcia e le sue gemme.
+       Le gemme non si tolgono a nessuno. */
+    moveSession(gameId, date, landId) {
+      const to = profile === 'lilla' ? 'verde' : 'lilla';
+      const s = load(), g = s.games[gameId];
+      const i = g ? g.sessions.findIndex(x => x.date === date) : -1;
+      if (i < 0) return false;
+      const [sess] = g.sessions.splice(i, 1);
+      torchBack(s, sess, landId);
+      const od = peek(to);
+      if (!od.games || typeof od.games !== 'object') od.games = {};
+      if (!od.games[gameId]) {
+        const def = window.Games && Games.get(gameId);
+        od.games[gameId] = { level: def && def.startLevel ? def.startLevel(to) : 1, auto: true, sessions: [] };
+      }
+      sess.moved = profile;
+      od.games[gameId].sessions.push(sess);
+      od.games[gameId].sessions.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      od.gems = (od.gems || 0) + (sess.gems || 0);
+      if (sess.completed && localDay(sess.date) === today()) {
+        if (!od.day || od.day.date !== today()) od.day = { date: today(), done: 0, lands: {} };
+        od.day.done++;
+        if (landId) od.day.lands[landId] = (od.day.lands[landId] || 0) + 1;
+        if (!od.firstDay) od.firstDay = today();
+      }
+      try { localStorage.setItem(keyFor(to, test), JSON.stringify(od)); } catch (e) { /* va bene così */ }
+      save();
+      return true;
+    },
+    /* la partita non conta: la torcia torna accesa (il livello, se è cambiato, lo rimette l'adulto) */
+    ignoreSession(gameId, date, landId) {
+      const s = load(), g = s.games[gameId];
+      const sess = g && g.sessions.find(x => x.date === date);
+      if (!sess || sess.ignored) return false;
+      sess.ignored = true;
+      torchBack(s, sess, landId);
+      save();
+      return true;
+    },
     /* modalità debug */
     isTest() { return test; },
     testUntil,
@@ -103,7 +211,7 @@
     today,
     addGems(n) { load().gems += n; save(); },
     /* partite al giorno: un limite unico per tutta la mappa (0 = senza limite) */
-    dayLimit() { const s = load(); return s.dayLimit === undefined ? 3 : s.dayLimit; },
+    dayLimit() { return limitOf(load(), profile); },
     setDayLimit(n) { load().dayLimit = n; save(); },
     /* partite finite oggi: in tutto, oppure in una terra */
     playedToday(landId) {
@@ -114,6 +222,7 @@
     countPlayed(landId) {
       const s = load(), t = today();
       if (!s.day || s.day.date !== t) s.day = { date: t, done: 0, lands: {} };
+      if (!s.firstDay) s.firstDay = t;
       s.day.done++;
       s.day.lands[landId] = (s.day.lands[landId] || 0) + 1;
       save();
@@ -140,7 +249,11 @@
       if (g.sessions.length > 300) g.sessions.splice(0, g.sessions.length - 300);
       save();
     },
-    exportJSON() { return JSON.stringify(load(), null, 2); },
+    /* con due giocatori il file contiene tutti e due i profili */
+    exportJSON() {
+      if (!twoOn() && !test) return JSON.stringify(load(), null, 2);
+      return JSON.stringify({ formato: 2, verde: peek('verde'), lilla: peek('lilla') }, null, 2);
+    },
     /* ---- tana ---- */
     tana() { return tanaOf(load()); },
     chestGems() { return chestOf(load()); },
@@ -151,6 +264,7 @@
     /* oggetti pronti: si contano una volta al giorno, alla prima apertura della mappa,
        così le gemme vinte oggi diventano oggetti da domani */
     tanaDaily() {
+      if (profile !== 'verde') return;   // per ora la tana è solo del cucciolo
       const s = load(), t = tanaOf(s), d = today();
       if (t.readyDate === d) return;
       t.readyDate = d;
@@ -159,6 +273,7 @@
     },
     /* cosa succede toccando il forziere adesso: null (solo un tintinnio) oppure la scena */
     tanaPending() {
+      if (profile !== 'verde') return null;
       const s = load(), t = tanaOf(s), n = chestOf(s);
       if (!t.firstSeen) {
         if (!((t.prepUntil || 0) > Date.now())) return null;
@@ -214,6 +329,7 @@
       let d;
       try { d = JSON.parse(text); } catch (e) { return null; }
       if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+      if (d.formato === 2) { d = d[profile]; if (!d || typeof d !== 'object' || Array.isArray(d)) return null; }
       const gems = d.gems;
       if (!Number.isInteger(gems) || gems < 0 || gems > 100000) return null;
       const objs = (d.tana && Array.isArray(d.tana.objects)) ? d.tana.objects.map(cleanObject) : [];

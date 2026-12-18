@@ -33,7 +33,7 @@
     landSessions(land) {
       const ids = [...new Set([land.game].concat(land.variants || []))].filter(Boolean);
       const all = [];
-      ids.forEach(id => { const g = (Store.get().games || {})[id]; if (g) all.push(...g.sessions); });
+      ids.forEach(id => { const g = (Store.get().games || {})[id]; if (g) all.push(...g.sessions.filter(s => !s.ignored)); });
       return all.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     },
     /* una terra è aperta se non dipende da altre, o se le ultime partite della terra prima sono finite intere */
@@ -41,6 +41,7 @@
       if (!land.opensAfter) return true;
       const st = Store.openedState(land.id);
       if (st !== undefined) return st;
+      if (Store.profile() === 'lilla') return false;   // per lei le terre che si aprono dopo restano nella nebbia: le apre l'adulto
       const src = LANDS.find(l => l.id === land.opensAfter.land);
       const n = land.opensAfter.games;
       const last = src ? this.landSessions(src).slice(-n) : [];

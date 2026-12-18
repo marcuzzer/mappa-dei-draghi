@@ -37,8 +37,9 @@
   function gameSection(def) {
     const g = Store.game(def.id);
     const sessions = g.sessions.slice().reverse();
-    const levels = Object.keys(def.levels).map(n =>
-      `<button data-level="${n}" class="${+n === g.level ? 'on' : ''}">${n}</button>`).join('');
+    const keys = def.levelsFor ? def.levelsFor(Store.profile()) : Object.keys(def.levels);
+    const levels = keys.map(n =>
+      `<button data-level="${n}" class="${String(n) === String(g.level) ? 'on' : ''}">${n}</button>`).join('');
     if (def.parentsTable) {
       return `
       <h2>${def.title}</h2>
@@ -47,7 +48,8 @@
       <div class="row" style="margin-top:16px"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
       <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
       <h2 style="font-size:17px">Partite</h2>
-      ${sessions.length ? def.parentsTable(sessions.slice(0, 40), fmtDate) : '<p class="muted">Ancora nessuna partita.</p>'}`;
+      ${sessions.length ? def.parentsTable(sessions.slice(0, 40), fmtDate) : '<p class="muted">Ancora nessuna partita.</p>'}
+      ${fixSection(def)}`;
     }
     const rows = sessions.slice(0, 40).map(s => `<tr>
         <td>${fmtDate(s.date)}</td><td>${s.level}</td><td>${s.gems}${s.completed ? '' : ' (uscito)'}</td>
@@ -73,7 +75,8 @@
         <b>Non camminava</b>: quando il drago ha smesso di russare il cucciolo era già fermo. Non vuol dire distrazione.
         <b>Andamento</b>: le stesse quattro voci in proporzione: ${KINDS.map(x => `<span class="dot" style="background:${x.color}"></span>${x.label.toLowerCase()}`).join(', ')}. Conta come cambiano nel tempo, non la singola partita.
         <b>Falsi allarmi</b> (livello 5): volte in cui si è fermato, su quelle in cui il drago si è mosso nel sonno. Fermarsi lì non è un errore.</p>`
-        : '<p class="muted">Ancora nessuna partita.</p>'}`;
+        : '<p class="muted">Ancora nessuna partita.</p>'}
+      ${fixSection(def)}`;
   }
 
   /* partite al giorno: un limite unico per tutta la mappa */
@@ -86,6 +89,7 @@
     return `<h2>Partite al giorno (tutta la mappa)</h2>
       <div class="row"><div class="choice" data-daylimit>${opts}</div>
       <span class="muted">Oggi: ${Store.playedToday()}${perLand ? ' (' + perLand + ')' : ''}</span></div>
+      ${Store.profile() === 'lilla' && Store.get().dayLimit === undefined ? '<p class="muted" style="font-size:14px">Draghina: finché non scegliete un numero, 1 partita al giorno la prima settimana, poi 2.</p>' : ''}
       <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: tutto dorme fino a domani e resta solo il forziere da guardare. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
   }
 
@@ -117,6 +121,33 @@
   }
 
   const nObj = n => n === 1 ? '1 oggetto' : n + ' oggetti';
+  const NAME = { verde: 'Cucciolo verde', lilla: 'Draghina lilla' };
+  const face = q => `<svg viewBox="-40 -75 80 80" width="40" height="40" style="vertical-align:middle">${Characters.small(q)}</svg>`;
+
+  /* due giocatori: attivare la draghina e scegliere quale profilo guardare */
+  function playersSection() {
+    const test = Store.isTest(), two = Store.twoPlayers(), p = Store.profile();
+    return `<h2>Giocatori</h2>
+      ${test ? '<p class="muted">In debug ci sono sempre tutti e due i profili, separati da quelli dei bambini.</p>'
+        : `<div class="row"><label><input type="checkbox" class="lilla-on" ${Store.lillaOn() ? 'checked' : ''}> Attiva la draghina lilla (secondo giocatore)</label></div>`}
+      <p class="muted" style="font-size:14px">Con la draghina attiva, aprendo l'app si vede la casetta: il papà drago in mezzo, il cucciolo verde a sinistra, la draghina a destra. Chi ha ancora partite oggi è sveglio: il bambino tocca il suo drago e si va alla mappa. Sulla mappa, la faccina in alto a sinistra riporta alla casetta senza spendere partite. Chi ha finito le partite di oggi dorme sotto l'ala del papà. Ognuno ha gemme, livelli, partite e torce suoi. Per la draghina il vulcano resta nella nebbia e la tana, per ora, è solo del cucciolo. Spegnendo la draghina i suoi dati restano salvati.</p>
+      <p style="font-size:15px"><b>Chi gioca lo decide l'adulto, a voce, prima di dare l'iPad. Ognuno ha le sue torce: non si cedono e non si confrontano. Ognuno gioca col suo drago. La draghina gioca sempre con un adulto accanto.</b></p>
+      ${two ? `<div class="row"><strong>Profilo che state guardando</strong><div class="choice" data-profile>${['verde', 'lilla'].map(q =>
+        `<button data-p="${q}" class="${q === p ? 'on' : ''}">${face(q)} ${NAME[q]}</button>`).join('')}</div></div>
+        <p class="muted" style="font-size:14px">Tutto quello che segue (gemme, torce, livelli, partite) è del profilo scelto qui. Uscendo si torna alla casetta.</p>` : ''}`;
+  }
+
+  /* una partita giocata sul profilo sbagliato */
+  function fixSection(def) {
+    if (!Store.twoPlayers()) return '';
+    const recent = Store.game(def.id).sessions.slice(-6).reverse();
+    if (!recent.length) return '';
+    const other = Store.profile() === 'lilla' ? 'del cucciolo' : 'della draghina';
+    return `<h2 style="font-size:17px">Partita sul profilo sbagliato?</h2>
+      <p class="muted" style="font-size:14px">"Era ${other}": la partita passa all'altro profilo, con la sua torcia e le sue gemme (qui le gemme restano: non si tolgono a nessuno). "Non conta": se era di oggi, la torcia torna accesa. Se per quella partita il livello è cambiato, rimettetelo qui sopra.</p>
+      <table><tbody>${recent.map(s => `<tr><td>${fmtDate(s.date)}</td><td>${s.gems} gemme${s.completed ? '' : ' (uscito)'}${s.moved ? ' (spostata qui)' : ''}</td>
+        <td>${s.ignored ? 'non conta' : `<button data-move="${def.id}" data-date="${s.date}">Era ${other}</button> <button data-ignore="${def.id}" data-date="${s.date}">Non conta</button>`}</td></tr>`).join('')}</tbody></table>`;
+  }
 
   /* la tana: oggetti, prima volta, mattine viste, visite */
   function tanaSection() {
@@ -175,12 +206,15 @@
   function render(container, onClose) {
     const defs = Games.all();
     container.innerHTML = `<div class="wrap">
-      <button class="close primary">Torna alla mappa</button>
-      <h1>Area genitori${Store.isTest() ? ' (debug)' : ''}</h1>
+      <button class="close primary">${Store.twoPlayers() ? 'Torna alla casetta' : 'Torna alla mappa'}</button>
+      <h1>Area genitori${Store.isTest() ? ' (debug)' : ''}${Store.twoPlayers() ? ': ' + NAME[Store.profile()] : ''}</h1>
       <p class="muted">I dati restano solo su questo iPad, a meno che non li mandiate voi (in fondo, "Manda i dati").</p>
       ${testSection()}
-      <p style="margin-top:16px">Gemme vinte in tutto${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b>, di cui <b>${Store.chestGems()}</b> nel forziere e le altre nella tana (il bambino non vede il numero, vede il tesoro crescere)</p>
-      ${tanaSection()}
+      ${playersSection()}
+      ${Store.profile() === 'lilla'
+        ? `<p style="margin-top:16px">Gemme nel cestino${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b> (chi gioca non vede il numero, vede il cestino riempirsi)</p>`
+        : `<p style="margin-top:16px">Gemme vinte in tutto${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b>, di cui <b>${Store.chestGems()}</b> nel forziere e le altre nella tana (il bambino non vede il numero, vede il tesoro crescere)</p>
+      ${tanaSection()}`}
       ${daySection()}
       ${variantSection()}
       ${openSection()}
@@ -210,10 +244,25 @@
     </div>`;
 
     container.querySelector('.close').addEventListener('click', onClose);
+    const lillaOn = container.querySelector('.lilla-on');
+    if (lillaOn) lillaOn.addEventListener('change', () => { Store.setLillaOn(lillaOn.checked); render(container, onClose); });
+    container.querySelectorAll('[data-profile] button').forEach(b => b.addEventListener('click', () => { Store.setProfile(b.dataset.p); render(container, onClose); }));
+    container.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
+      const land = Games.landOf(b.dataset.move);
+      if (confirm(`Spostare la partita del ${fmtDate(b.dataset.date)} all'altro profilo? La sua torcia passa all'altro.`)) {
+        Store.moveSession(b.dataset.move, b.dataset.date, land && land.id); render(container, onClose);
+      }
+    }));
+    container.querySelectorAll('[data-ignore]').forEach(b => b.addEventListener('click', () => {
+      const land = Games.landOf(b.dataset.ignore);
+      if (confirm(`La partita del ${fmtDate(b.dataset.date)} non conta? Se era di oggi, la torcia torna accesa.`)) {
+        Store.ignoreSession(b.dataset.ignore, b.dataset.date, land && land.id); render(container, onClose);
+      }
+    }));
     container.querySelectorAll('.levels').forEach(box => {
       box.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
-        const g = Store.game(box.dataset.game); g.level = +b.dataset.level; Store.save();
+        const g = Store.game(box.dataset.game); const v = b.dataset.level; g.level = /^\d+$/.test(v) ? +v : v; Store.save();
         render(container, onClose);
       });
     });
@@ -253,7 +302,11 @@
     if (tIntro) tIntro.addEventListener('change', () => Store.setShowIntro(tIntro.checked));
     const tReset = container.querySelector('.test-reset');
     if (tReset) tReset.addEventListener('click', () => {
-      if (confirm('Ricominciare il debug da zero? Si cancella solo il profilo di debug, quello del bambino non si tocca.')) { Store.resetAll(); openAllLands(); rerender(); }
+      if (confirm('Ricominciare il debug da zero? Si cancellano solo i profili di debug (cucciolo e draghina), quelli veri non si toccano.')) {
+        const was = Store.profile();
+        ['verde', 'lilla'].forEach(q => { Store.setProfile(q); Store.resetAll(); if (q === 'verde') openAllLands(); });
+        Store.setProfile(was); rerender();
+      }
     });
     container.querySelector('.share').addEventListener('click', () => shareData());
     const tPrep = container.querySelector('.tana-prep');

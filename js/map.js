@@ -90,7 +90,16 @@
 #map-root .guideHand { animation: guideHand 1.2s ease-in-out infinite; }
 @keyframes guideHand { 50% { transform: translate(-6px,-10px); } }
 #map-root.busy .stage { pointer-events: none; }
+#map-root .who { position:absolute; top: calc(14px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left));
+  width:84px; height:84px; border-radius:50%; border:5px solid #FFE08A; background:#FBF6EA; padding:0; box-shadow:0 3px 0 rgba(0,0,0,.12); }
+#map-root .who svg { width:100%; height:100%; }
 `;
+  // il cestino di vimini della draghina, al posto del forziere
+  const BASKET = `<path d="M-70,-38 C-62,-118 62,-118 70,-38" fill="none" stroke="#8B5E2B" stroke-width="11" stroke-linecap="round"/>
+    <path d="M-92,-34 L92,-34 L74,50 L-74,50 Z" fill="#D9A45B" stroke="#8B5E2B" stroke-width="6" stroke-linejoin="round"/>
+    <g fill="none" stroke="#B07A38" stroke-width="5" stroke-linecap="round"><path d="M-86,-10 H86"/><path d="M-80,14 H80"/><path d="M-76,36 H76"/></g>
+    <g stroke="#8B5E2B" stroke-width="4" stroke-linecap="round">${[-60, -30, 0, 30, 60].map(x => `<path d="M${x},-30 V46"/>`).join('')}</g>
+    <rect x="-98" y="-44" width="196" height="16" rx="8" fill="#C48A45" stroke="#8B5E2B" stroke-width="5"/>`;
   const HAND = 'M-10,-40 v60 m0,-30 c0,-10 18,-10 18,0 v20 m0,-14 c0,-10 16,-10 16,0 v16 m0,-10 c0,-8 14,-8 14,0 v24 c0,26 -18,40 -40,40 c-18,0 -26,-10 -34,-24 l-14,-26 c-6,-10 6,-16 14,-8 l10,10 v-48 c0,-12 26,-12 26,0';
   const HOUSE = '<path d="M-34,10 L0,-36 L34,10 Z" fill="#D2553A"/><path d="M-10,10 L0,-8 L10,10 Z" fill="#7A2A1A"/>';
   // la casetta diventata tana: parete chiara, tetto più grande, porta tonda, finestrella accesa
@@ -107,7 +116,8 @@
   }
   const COLORS = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
 
-  function render(container, onOpen, onParents, onTana) {
+  function render(container, onOpen, onParents, onTana, onHome) {
+    const who = Store.profile();
     if (!document.getElementById('css-map')) {
       const st = document.createElement('style'); st.id = 'css-map'; st.textContent = CSS; document.head.appendChild(st);
     }
@@ -168,8 +178,8 @@
 
     const cur = current ? POS[current.id] : POS.grotta;
     const tana = Store.tana();
-    const hasTana = tana.objects.length > 0;
-    const homeOpen = !!tana.firstSeen && !day.night;
+    const hasTana = who === 'verde' && tana.objects.length > 0;   // per ora la tana è solo del cucciolo
+    const homeOpen = who === 'verde' && !!tana.firstSeen && !day.night;
     const pending = day.night ? null : Store.tanaPending();
 
     container.innerHTML = `<div id="map-root">
@@ -187,24 +197,23 @@
         ${day.night ? '<rect class="nightVeil" width="1200" height="800" fill="#1E2346" opacity=".42"/>' : ''}
         <!-- il cucciolo sulla terra attuale (di notte dorme) -->
         <g transform="translate(${cur.x - 120},${cur.y + 70})">${day.night ? ZZZ_BABY : ''}<g class="baby${day.night ? ' sleeping' : ''}">
-          <ellipse cx="0" cy="-20" rx="20" ry="17" fill="#5FAF5A"/><circle cx="14" cy="-42" r="15" fill="#5FAF5A"/>
-          <circle cx="18" cy="-45" r="5" fill="#fff"/><circle cx="20" cy="-45" r="2.8" fill="#2B2440"/>
-          <path d="M8,-56 l3,-9 l5,8 z" fill="#F2C46D"/><path d="M-18,-18 l-18,6 l18,4 z" fill="#4C9A48"/>
+          ${Characters.small(who)}
         </g></g>
         <!-- forziere -->
         <g class="chest" transform="translate(1060,700)">
           ${shine ? `<circle class="chestShine" r="150" fill="#FFE08A" opacity="${(0.15 + shine * 0.35).toFixed(2)}"/>` : ''}
           <g class="spill">${spill}</g>
           <g class="chestInner">
-          <rect x="-90" y="-40" width="180" height="90" rx="12" fill="#9A6B43" stroke="#6B4A2E" stroke-width="6"/>
+          ${who === 'lilla' ? BASKET : `<rect x="-90" y="-40" width="180" height="90" rx="12" fill="#9A6B43" stroke="#6B4A2E" stroke-width="6"/>
           <rect x="-90" y="-40" width="180" height="22" fill="#B98552"/>
-          <rect x="-14" y="-24" width="28" height="30" rx="5" fill="#F2B632" stroke="#6B4A2E" stroke-width="4"/>
+          <rect x="-14" y="-24" width="28" height="30" rx="5" fill="#F2B632" stroke="#6B4A2E" stroke-width="4"/>`}
           ${pending ? RIBBON : ''}
           ${pile}
           </g>
         </g>
         <g class="flyLayer"></g>
       </svg>
+      ${onHome ? `<button class="who" aria-label="Casetta"><svg viewBox="-40 -75 80 80"><g transform="translate(${who === 'lilla' ? -6 : -8},0)">${Characters.small(who)}</g></svg></button>` : ''}
       <button class="gear" aria-label="Area genitori">
         <svg class="prog" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="none" stroke="#2B2440" stroke-width="4" stroke-dasharray="157" stroke-dashoffset="157" transform="rotate(-90 28 28)"/></svg>
         <svg viewBox="0 0 24 24"><path fill="#6B6478" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4c0-.6-.1-1.1-.2-1.6l2-1.6-2-3.4-2.4 1a8 8 0 0 0-2.8-1.6L15.2 2h-4l-.4 2.6a8 8 0 0 0-2.8 1.6l-2.4-1-2 3.4 2 1.6a8 8 0 0 0 0 3.2l-2 1.6 2 3.4 2.4-1c.8.7 1.8 1.3 2.8 1.6l.4 2.6h4l.4-2.6c1-.3 2-.9 2.8-1.6l2.4 1 2-3.4-2-1.6c.1-.5.2-1 .2-1.6z"/></svg>
@@ -329,6 +338,18 @@
         else onTana({ mode: 'scene', kind: p.kind, made, replay: !!p.replay, tapAt });
       };
       requestAnimationFrame(step);
+    }
+
+    // in due: la faccina di chi gioca riporta alla casetta, dove si sceglie chi gioca (non spende partite)
+    const whoBtn = container.querySelector('.who');
+    if (whoBtn) {
+      let wd = false;
+      whoBtn.addEventListener('pointerdown', () => { wd = true; });
+      whoBtn.addEventListener('pointerleave', () => { wd = false; });
+      whoBtn.addEventListener('pointerup', () => {
+        if (!wd || root.classList.contains('busy')) return; wd = false;
+        Sound.unlock(); Sound.tap(); onHome();
+      });
     }
 
     // l'area genitori si apre tenendo premuto l'ingranaggio per 1,5 secondi

@@ -13,9 +13,26 @@
 
   function openMap() {
     Store.refreshMode();   // la modalità prova scade da sola: si ricontrolla qui, mai a metà partita
+    // in due: chi ha finito le partite di oggi torna alla casetta a dormire
+    if (Store.twoPlayers() && Store.dayOf(Store.profile()).night) { openHome(); return; }
     screens.game.innerHTML = '';
-    MapScreen.render(screens.map, openGame, openParents, openTana);
+    MapScreen.render(screens.map, openGame, openParents, openTana, Store.twoPlayers() ? openHome : null);
     show('map');
+  }
+
+  /* la casetta: si sceglie chi gioca (solo quando la draghina è attiva, o in debug) */
+  function openHome() {
+    Store.refreshMode();
+    if (!Store.twoPlayers()) { openMap(); return; }
+    screens.game.innerHTML = '';
+    HomeScreen.render(screens.map, p => { Store.setProfile(p); openMap(); }, openParents);
+    show('map');
+  }
+
+  /* all'apertura dell'app e uscendo dall'area genitori */
+  function openStart() {
+    Store.refreshMode();
+    if (Store.twoPlayers()) openHome(); else openMap();
   }
 
   /* la tana: scena dal forziere oppure visita dalla casetta */
@@ -33,7 +50,7 @@
 
   function openParents() {
     Store.refreshMode();
-    ParentsScreen.render(screens.parents, openMap);
+    ParentsScreen.render(screens.parents, openStart);
     show('parents');
     screens.parents.scrollTop = 0;
   }
@@ -51,5 +68,5 @@
   const hash = location.hash.slice(1);
   if (hash && Games.get(hash)) { MapScreen.render(screens.map, openGame, openParents, openTana); openGame(hash); }
   else if (hash === 'tana') { MapScreen.render(screens.map, openGame, openParents, openTana); openTana({ mode: 'visit' }); }
-  else openMap();
+  else openStart();
 })();
