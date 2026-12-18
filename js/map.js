@@ -84,7 +84,22 @@
   width:56px; height:56px; border-radius:50%; border:none; background: rgba(43,36,64,.12); display:flex; align-items:center; justify-content:center; }
 #map-root .gear svg { width:30px; height:30px; }
 #map-root .gear .prog { position:absolute; inset:0; }
+#map-root .chestInner.bump { animation: chestBump .32s ease-out; }
+@keyframes chestBump { 30% { transform: translateY(-10px) rotate(-2deg); } 60% { transform: translateY(0) rotate(1deg); } }
+#map-root .home.open { cursor:pointer; }
+#map-root .guideHand { animation: guideHand 1.2s ease-in-out infinite; }
+@keyframes guideHand { 50% { transform: translate(-6px,-10px); } }
+#map-root.busy .stage { pointer-events: none; }
 `;
+  const HAND = 'M-10,-40 v60 m0,-30 c0,-10 18,-10 18,0 v20 m0,-14 c0,-10 16,-10 16,0 v16 m0,-10 c0,-8 14,-8 14,0 v24 c0,26 -18,40 -40,40 c-18,0 -26,-10 -34,-24 l-14,-26 c-6,-10 6,-16 14,-8 l10,10 v-48 c0,-12 26,-12 26,0';
+  const HOUSE = '<path d="M-34,10 L0,-36 L34,10 Z" fill="#D2553A"/><path d="M-10,10 L0,-8 L10,10 Z" fill="#7A2A1A"/>';
+  // la casetta diventata tana: parete chiara, tetto più grande, porta tonda, finestrella accesa
+  const TANA = `<g transform="translate(0,-4) scale(1.3)"><rect x="-26" y="-8" width="52" height="24" rx="3" fill="#FBF6EA" stroke="#9A6B43" stroke-width="3"/>
+    <path d="M-34,-6 L0,-40 L34,-6 Z" fill="#D2553A" stroke="#A8402C" stroke-width="2"/>
+    <path d="M-7,16 v-8 a7,7 0 0 1 14,0 v8 Z" fill="#7A5434"/><circle cx="16" cy="2" r="5" fill="#FFE08A" stroke="#9A6B43" stroke-width="2"/></g>`;
+  const RIBBON = `<g class="ribbon" transform="translate(0,-6)"><path d="M-3,6 l-8,20 l6,-2 l3,6 Z M3,6 l8,20 l-6,-2 l-3,6 Z" fill="#4FA6D8"/>
+    <ellipse cx="-13" cy="-2" rx="13" ry="8" fill="#7CC7F0" stroke="#4FA6D8" stroke-width="2.5"/>
+    <ellipse cx="13" cy="-2" rx="13" ry="8" fill="#7CC7F0" stroke="#4FA6D8" stroke-width="2.5"/><circle r="6" fill="#4FA6D8"/></g>`;
 
   function gem(size, color) {
     const s = size;
@@ -92,10 +107,11 @@
   }
   const COLORS = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
 
-  function render(container, onOpen, onParents) {
+  function render(container, onOpen, onParents, onTana) {
     if (!document.getElementById('css-map')) {
       const st = document.createElement('style'); st.id = 'css-map'; st.textContent = CSS; document.head.appendChild(st);
     }
+    Store.tanaDaily();
     const store = Store.get();
     const lands = Games.LANDS;
 
@@ -135,7 +151,7 @@
     /* forziere con le gemme raccolte. Nessun numero (niente punteggio visibile):
        il tesoro cresce a vista. Prime 24 gemme sul forziere, poi si spargono
        intorno (fino a 72), poi il forziere brilla sempre di più. */
-    const n = store.gems;
+    const n = Store.chestGems();   // le gemme diventate oggetti stanno nella tana
     let pile = '';
     for (let i = 0; i < Math.min(n, 24); i++) {
       const row = Math.floor(i / 8), col = i % 8;
@@ -146,11 +162,15 @@
       const k = i - 24;                        // posizioni fisse, a girasole, sul prato davanti al forziere
       const a = k * 2.399, rr = Math.sqrt((k + 0.5) / 48);
       const x = -170 + Math.cos(a) * rr * 140, y = 48 + Math.sin(a) * rr * 26;
-      spill += `<g transform="translate(${x.toFixed(0)},${y.toFixed(0)})">${gem(9, COLORS[i % COLORS.length])}</g>`;
+      spill += `<g class="lawnGem" data-i="${i}" data-x="${x.toFixed(0)}" data-y="${y.toFixed(0)}" data-c="${COLORS[i % COLORS.length]}" transform="translate(${x.toFixed(0)},${y.toFixed(0)})">${gem(9, COLORS[i % COLORS.length])}</g>`;
     }
     const shine = n > 72 ? Math.min(1, (n - 72) / 60) : 0;
 
     const cur = current ? POS[current.id] : POS.grotta;
+    const tana = Store.tana();
+    const hasTana = tana.objects.length > 0;
+    const homeOpen = !!tana.firstSeen && !day.night;
+    const pending = day.night ? null : Store.tanaPending();
 
     container.innerHTML = `<div id="map-root">
       <svg class="stage" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet">
@@ -161,7 +181,7 @@
         </g>
         <path d="${d}" fill="none" stroke="#B08A55" stroke-width="8" stroke-dasharray="4 18" stroke-linecap="round"/>
         <!-- casa di partenza -->
-        <g transform="translate(70,720)"><path d="M-34,10 L0,-36 L34,10 Z" fill="#D2553A"/><path d="M-10,10 L0,-8 L10,10 Z" fill="#7A2A1A"/></g>
+        <g class="home${homeOpen ? ' open' : ''}" transform="translate(70,720)"><circle r="70" cy="-20" fill="transparent"/><g class="homeArt">${hasTana ? TANA : HOUSE}</g></g>
         ${landsSVG}
         <g class="torches">${torches}</g>
         ${day.night ? '<rect class="nightVeil" width="1200" height="800" fill="#1E2346" opacity=".42"/>' : ''}
@@ -172,14 +192,18 @@
           <path d="M8,-56 l3,-9 l5,8 z" fill="#F2C46D"/><path d="M-18,-18 l-18,6 l18,4 z" fill="#4C9A48"/>
         </g></g>
         <!-- forziere -->
-        <g transform="translate(1060,700)">
+        <g class="chest" transform="translate(1060,700)">
           ${shine ? `<circle class="chestShine" r="150" fill="#FFE08A" opacity="${(0.15 + shine * 0.35).toFixed(2)}"/>` : ''}
-          ${spill}
+          <g class="spill">${spill}</g>
+          <g class="chestInner">
           <rect x="-90" y="-40" width="180" height="90" rx="12" fill="#9A6B43" stroke="#6B4A2E" stroke-width="6"/>
           <rect x="-90" y="-40" width="180" height="22" fill="#B98552"/>
           <rect x="-14" y="-24" width="28" height="30" rx="5" fill="#F2B632" stroke="#6B4A2E" stroke-width="4"/>
+          ${pending ? RIBBON : ''}
           ${pile}
+          </g>
         </g>
+        <g class="flyLayer"></g>
       </svg>
       <button class="gear" aria-label="Area genitori">
         <svg class="prog" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="none" stroke="#2B2440" stroke-width="4" stroke-dasharray="157" stroke-dashoffset="157" transform="rotate(-90 28 28)"/></svg>
@@ -197,6 +221,115 @@
         Sound.unlock(); Sound.tap(); onOpen(g.dataset.game);
       });
     });
+
+    /* forziere: con il fiocco parte la scena della tana; senza, tintinna e basta */
+    const root = container.querySelector('#map-root');
+    const svgEl = container.querySelector('svg.stage');
+    const chest = container.querySelector('.chest');
+    let chestDown = false;
+    chest.addEventListener('pointerdown', () => { chestDown = true; });
+    chest.addEventListener('pointerleave', () => { chestDown = false; });
+    chest.addEventListener('pointerup', () => {
+      if (!chestDown) return; chestDown = false;
+      Sound.unlock();
+      const p = Games.day().night ? null : Store.tanaPending();
+      if (!p || !onTana) { jingle(); return; }
+      startTana(p);
+    });
+    const home = container.querySelector('.home');
+    let homeDown = false;
+    home.addEventListener('pointerdown', () => { homeDown = true; });
+    home.addEventListener('pointerleave', () => { homeDown = false; });
+    home.addEventListener('pointerup', () => {
+      if (!homeDown) return; homeDown = false;
+      if (!home.classList.contains('open') || !onTana) return;
+      Sound.unlock(); Sound.tap(); onTana({ mode: 'visit' });
+    });
+    // la prima volta: se dopo 5 secondi nessuno tocca il forziere, compare la mano
+    if (pending && pending.kind === 'first') {
+      setTimeout(() => {
+        if (!chest.isConnected || root.classList.contains('busy')) return;
+        chest.insertAdjacentHTML('beforeend', `<g class="guideHand" transform="translate(60,40)"><g transform="scale(.8)"><path d="${HAND}" fill="#fff" stroke="#2B2440" stroke-width="5" stroke-linejoin="round"/></g></g>`);
+      }, 5000);
+    }
+
+    function jingle() {
+      const inner = chest.querySelector('.chestInner');
+      inner.classList.remove('bump'); void inner.getBBox(); inner.classList.add('bump');
+      [1568, 1976, 2349].forEach((f, i) => Sound.tone('sine', f, f, 0.18, 0.07, i * 0.06));
+    }
+
+    /* le gemme del prato volano alla casetta, poi si entra nella tana */
+    function startTana(p) {
+      const tapAt = performance.now();
+      root.classList.add('busy');
+      chest.querySelectorAll('.guideHand, .ribbon').forEach(e => e.remove());
+      const lawn = [...chest.querySelectorAll('.lawnGem')].sort((a, b) => +a.dataset.i - +b.dataset.i);
+      const count = p.replay ? 1 : p.count;
+      // le ultime gemme del prato: i loro colori finiscono nei castoni
+      const flying = lawn.slice(-10 * count);
+      let made;
+      if (p.replay) made = [Store.tana().objects[Store.tana().objects.length - 1]];
+      else {
+        const lists = [];
+        for (let k = 0; k < count; k++) lists.push(flying.slice(k * 10, k * 10 + 10).map(g => g.dataset.c));
+        made = Store.tanaTake(lists);   // salvato prima dell'animazione
+      }
+      const T = p.kind === 'first' ? { lift: 1.6, fly: 1.6, morph: 2.6, zoom: [3.0, 4.0], end: 4.0 }
+        : p.kind === 'normal' ? { lift: 0.4, fly: 1.0, morph: -1, zoom: null, end: 1.4 }
+        : { lift: 0.2, fly: 0.6, morph: -1, zoom: null, end: 0.8 };
+      const layer = container.querySelector('.flyLayer');
+      const HX = 70, HY = 706;
+      // nella ripetuta della prima volta le gemme sono già nella tana: volano gemme uguali, ma il prato non cambia
+      // nella ripetuta il prato può averne meno di 10: le altre partono dal coperchio
+      const sources = flying.map(g => ({ g, x: +g.dataset.x, y: +g.dataset.y }));
+      while (p.replay && sources.length < 10) sources.unshift({ g: null, x: -60 + sources.length * 12, y: -52 });
+      const gems = sources.map(({ g, x: sx, y: sy }, j) => {
+        const x = 1060 + sx, y = 700 + sy;
+        if (!p.replay) g.style.display = 'none';
+        const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+        el.innerHTML = gem(9, p.replay ? made[0].colors[j % 10] : g.dataset.c);
+        el.setAttribute('transform', `translate(${x},${y})`);
+        layer.appendChild(el);
+        return { el, x, y, j };
+      });
+      const total = gems.length;
+      const ease = k => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+      const fired = {};
+      const t0 = performance.now();
+      const step = (now) => {
+        if (!svgEl.isConnected) return;
+        const t = (now - t0) / 1000;
+        gems.forEach(({ el, x, y, j }) => {
+          const ls = (j / total) * T.lift * 0.85, lk = Math.min(1, Math.max(0, (t - ls) / 0.2));
+          if (t >= ls && !fired['l' + j] && p.kind === 'first') { fired['l' + j] = true; Sound.tone('sine', 1500, 1500, 0.05, 0.07); }
+          const fs = T.lift + (j / total) * T.fly * 0.3, fd = T.fly * 0.7;
+          const fk = ease(Math.min(1, Math.max(0, (t - fs) / fd)));
+          const ly = y - 26 * lk;
+          const cx = (x + HX) / 2, cy = Math.min(ly, HY) - 260;
+          const px = (1 - fk) * (1 - fk) * x + 2 * (1 - fk) * fk * cx + fk * fk * HX;
+          const py = (1 - fk) * (1 - fk) * ly + 2 * (1 - fk) * fk * cy + fk * fk * HY;
+          const sc = 1 - 0.4 * fk;
+          el.setAttribute('transform', `translate(${px.toFixed(1)},${py.toFixed(1)}) scale(${sc.toFixed(2)})`);
+          el.style.display = fk >= 1 ? 'none' : '';
+        });
+        if (t >= T.lift && !fired.swoosh) { fired.swoosh = true; Sound.noise(Math.max(0.4, T.fly), 'bandpass', 2000, 1, 0.06, 0.2); }
+        if (T.morph >= 0 && t >= T.morph && !fired.morph) {
+          fired.morph = true;
+          container.querySelector('.homeArt').innerHTML = TANA;
+          Sound.tone('sine', 420, 880, 0.1, 0.14);
+        }
+        if (T.zoom) {
+          const zk = ease(Math.min(1, Math.max(0, (t - T.zoom[0]) / (T.zoom[1] - T.zoom[0]))));
+          const w = 1200 - (1200 - 120) * zk, h = w * 800 / 1200;
+          const vx = (HX - 60) * zk, vy = (HY - 40 - 0) * zk;
+          svgEl.setAttribute('viewBox', `${vx.toFixed(1)} ${vy.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
+        }
+        if (t < T.end) requestAnimationFrame(step);
+        else onTana({ mode: 'scene', kind: p.kind, made, replay: !!p.replay, tapAt });
+      };
+      requestAnimationFrame(step);
+    }
 
     // l'area genitori si apre tenendo premuto l'ingranaggio per 1,5 secondi
     const gear = container.querySelector('.gear');

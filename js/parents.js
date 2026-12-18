@@ -116,6 +116,41 @@
       : `<p class="muted">Per provare giochi e livelli senza toccare gemme, partite e livelli del bambino. Si apre un profilo a parte, con tutte le terre aperte e senza limite di partite. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
   }
 
+  const nObj = n => n === 1 ? '1 oggetto' : n + ' oggetti';
+
+  /* la tana: oggetti, prima volta, mattine viste, visite */
+  function tanaSection() {
+    const t = Store.tana(), chest = Store.chestGems(), test = Store.isTest();
+    const night = Games.day().night;
+    const fmtD = iso => new Date(iso).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+    let first;
+    if (t.firstSeen) first = `fatta il ${fmtD(t.firstSeen)}`;
+    else if (Store.tanaPrepared()) first = `preparata fino alle ${new Date(t.prepUntil).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}: tornate alla mappa, il bambino tocca il forziere`;
+    else if (t.objects.length) first = 'interrotta: preparatela di nuovo, la scena si rifà uguale (senza prendere altre gemme)';
+    else first = 'non ancora';
+    const canPrep = !t.firstSeen && !night && (t.objects.length > 0 || chest >= Store.tanaMin);
+    const missing = Math.max(0, Store.tanaMin - chest);
+    const prep = t.firstSeen ? '' : `<div class="row"><button class="primary tana-prep" ${canPrep ? '' : 'disabled'}>Prepara la prima volta nella tana</button>
+        <span class="muted">${night ? 'Di notte la tana dorme: domani.' : (!canPrep ? `Servono ancora ${missing} gemme.` : '')}</span></div>
+      <p class="muted" style="font-size:14px">Seduti accanto a lui, prima delle partite. Premete, tornate alla mappa: sul forziere compare un fiocco azzurro. Quando lo tocca, 10 gemme volano nella casetta e il cucciolo le incastona in una lira, al ritmo del respiro del papà (18 secondi, non si salta). Vale per 15 minuti. Frase: "Stanotte il cucciolo ha preparato una sorpresa con le tue gemme."</p>`;
+    const week = Date.now() - 7 * 86400000;
+    const visits = t.visits.filter(v => new Date(v.date).getTime() >= week);
+    const vToday = t.visits.filter(v => (v.date || '').slice(0, 10) === new Date().toISOString().slice(0, 10));
+    const vRows = visits.slice(-12).reverse().map(v => `<tr><td>${fmtDate(v.date)}</td><td>${v.seconds} s</td><td>${v.beforePlay ? 'prima di giocare' : 'dopo aver giocato'}${v.afterScene ? ' (subito dopo una scena)' : ''}</td></tr>`).join('');
+    const objs = t.objects.map((o, i) => `<li><b>${Tana.OBJECTS[o.type].name}</b>${o.round ? ' (giro ' + (o.round + 1) + ')' : ''}, ${fmtD(o.date)}. <span class="muted">${Tana.OBJECTS[o.type].story}</span></li>`).join('');
+    return `<h2>La tana del cucciolo${test ? ' (debug)' : ''}</h2>
+      <p class="muted">Le gemme sono il diario del viaggio: dieci alla volta il cucciolo le incastona in un oggetto del mito greco, appeso alla parete della casetta. Sul coperchio del forziere restano sempre almeno 24 gemme. Le gemme vinte oggi diventano oggetti da domani; si fanno al massimo uno o due oggetti al giorno, quando il bambino tocca il fiocco sul forziere. Di notte niente scene.</p>
+      <p>Gemme in tutto: <b>${Store.get().gems}</b>, nel forziere: <b>${chest}</b>, oggetti: <b>${t.objects.length}</b>${t.firstSeen ? `, pronti oggi: <b>${Store.tanaPending() ? Store.tanaPending().count : 0}</b>` : ''}</p>
+      <p>Prima volta: <b>${first}</b>. Mattine viste: <b>${t.seenDays.length}</b> (dalla quarta la scena diventa breve). Ultima scena: ${t.lastScene ? fmtDate(t.lastScene) : '-'}</p>
+      ${prep}
+      ${objs ? `<h2 style="font-size:17px">Gli oggetti (una storia da raccontare durante la visita)</h2><ul style="margin-left:20px">${objs}</ul>` : ''}
+      <h2 style="font-size:17px">Visite alla tana</h2>
+      <p class="muted" style="font-size:14px">Dopo la prima volta, toccando la casetta il bambino entra nella tana e può far suonare gli oggetti. Oggi: ${vToday.length}, ultimi 7 giorni: ${visits.length}. Se le visite diventano lunghe e capitano sempre prima di giocare, annotatelo: è un dato utile per decidere se aprire la tana solo dopo la prima partita.</p>
+      ${vRows ? `<table><thead><tr><th>Quando</th><th>Durata</th><th>Momento</th></tr></thead><tbody>${vRows}</tbody></table>` : ''}
+      ${test ? `<div class="row"><button class="tana-add">+10 gemme (debug)</button><button class="tana-redo">Rifai la prima volta (debug)</button><button class="tana-mornings">Segna 3 mattine viste (debug)</button></div>
+        <p class="muted" style="font-size:14px">"+10 gemme" ricalcola anche gli oggetti pronti di oggi. Con 3 mattine segnate, la scena successiva è quella breve.</p>` : ''}`;
+  }
+
   function openAllLands() {
     Games.LANDS.filter(l => l.opensAfter && Games.forLand(l)).forEach(l => Store.setOpened(l.id, true));
   }
@@ -144,7 +179,8 @@
       <h1>Area genitori${Store.isTest() ? ' (debug)' : ''}</h1>
       <p class="muted">I dati restano solo su questo iPad, a meno che non li mandiate voi (in fondo, "Manda i dati").</p>
       ${testSection()}
-      <p style="margin-top:16px">Gemme nel forziere${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b> (il bambino non vede il numero, vede il tesoro crescere)</p>
+      <p style="margin-top:16px">Gemme vinte in tutto${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b>, di cui <b>${Store.chestGems()}</b> nel forziere e le altre nella tana (il bambino non vede il numero, vede il tesoro crescere)</p>
+      ${tanaSection()}
       ${daySection()}
       ${variantSection()}
       ${openSection()}
@@ -167,8 +203,9 @@
         <li>Non sostituisce la mano: in strada restano la mano e le regole di sempre.</li>
       </ul>
       <h2>Dati</h2>
-      <div class="row"><button class="primary share">Manda i dati</button><button class="export">Mostra i dati (JSON)</button><button class="danger reset">Azzera tutto</button></div>
-      <p class="muted" style="font-size:14px">"Manda i dati" crea un file e apre la condivisione dell'iPad: scegliete AirDrop e il vostro Mac. "Azzera tutto" cancella gemme, partite, livelli e terre aperte; il limite di partite e la versione scelta restano.</p>
+      <div class="row"><button class="primary share">Manda i dati</button><button class="export">Mostra i dati (JSON)</button><button class="restore">Ripristina il tesoro da un file</button><button class="danger reset">Azzera tutto</button></div>
+      <input type="file" class="restore-file" accept=".json,application/json" style="display:none">
+      <p class="muted" style="font-size:14px">"Manda i dati" crea un file e apre la condivisione dell'iPad: scegliete AirDrop e il vostro Mac. "Azzera tutto" cancella partite, livelli e terre aperte; gemme e tana restano, come il limite di partite e la versione scelta. "Ripristina il tesoro da un file" rimette gemme e oggetti della tana da un file mandato prima con "Manda i dati" (per esempio su un iPad nuovo).</p>
       <textarea class="dump" style="display:none" readonly></textarea>
     </div>`;
 
@@ -219,13 +256,40 @@
       if (confirm('Ricominciare il debug da zero? Si cancella solo il profilo di debug, quello del bambino non si tocca.')) { Store.resetAll(); openAllLands(); rerender(); }
     });
     container.querySelector('.share').addEventListener('click', () => shareData());
+    const tPrep = container.querySelector('.tana-prep');
+    if (tPrep) tPrep.addEventListener('click', () => { Store.tanaPrepare(); onClose(); });
+    const tAdd = container.querySelector('.tana-add');
+    if (tAdd) tAdd.addEventListener('click', () => { Store.addGems(10); Store.tanaDebugRecount(); render(container, onClose); });
+    const tRedo = container.querySelector('.tana-redo');
+    if (tRedo) tRedo.addEventListener('click', () => { Store.tanaDebugReset(); render(container, onClose); });
+    const tMorn = container.querySelector('.tana-mornings');
+    if (tMorn) tMorn.addEventListener('click', () => { Store.tanaDebugMornings(3); render(container, onClose); });
+    /* ripristino del tesoro dal file di "Manda i dati" */
+    const fileIn = container.querySelector('.restore-file');
+    container.querySelector('.restore').addEventListener('click', () => { fileIn.value = ''; fileIn.click(); });
+    fileIn.addEventListener('change', () => {
+      const f = fileIn.files && fileIn.files[0];
+      if (!f) return;
+      if (f.size > 5 * 1024 * 1024) { alert('Questo file è troppo grande: non è un file della mappa.'); return; }
+      const r = new FileReader();
+      r.onerror = () => alert('Non riesco a leggere il file.');
+      r.onload = () => {
+        const res = Store.readTreasure(String(r.result || ''));
+        if (!res) { alert('Questo file non sembra un file "Manda i dati" della mappa: non cambio niente.'); return; }
+        const t = Store.tana();
+        if (confirm(`Nel file: ${res.gems} gemme e ${nObj(res.objects)} della tana.\nAdesso${Store.isTest() ? ' (debug)' : ''}: ${Store.get().gems} gemme e ${nObj(t.objects.length)}.\n\nSostituire il tesoro con quello del file? Partite e livelli non cambiano.`)) {
+          res.apply(); render(container, onClose);
+        }
+      };
+      r.readAsText(f);
+    });
     container.querySelector('.export').addEventListener('click', () => {
       const t = container.querySelector('.dump'); t.style.display = 'block'; t.value = Store.exportJSON(); t.select();
     });
     container.querySelector('.reset').addEventListener('click', () => {
       const msg = Store.isTest() ? 'Cancellare il profilo di debug? Quello del bambino non si tocca.'
-        : 'Attenzione: si cancella il tesoro del bambino (gemme, partite, livelli e terre aperte) e non si può recuperare. Il limite di partite e la versione scelta restano. Per provare i giochi usate invece la modalità debug. Cancellare?';
-      if (confirm(msg)) { Store.resetAll(); if (Store.isTest()) openAllLands(); render(container, onClose); }
+        : 'Attenzione: si cancellano partite, livelli e terre aperte del bambino, e non si possono recuperare. Gemme e tana restano, come il limite di partite e la versione scelta. Per provare i giochi usate invece la modalità debug. Cancellare?';
+      if (confirm(msg)) { Store.resetAll(!Store.isTest()); if (Store.isTest()) openAllLands(); render(container, onClose); }
     });
   }
 

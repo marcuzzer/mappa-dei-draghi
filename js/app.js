@@ -14,8 +14,14 @@
   function openMap() {
     Store.refreshMode();   // la modalità prova scade da sola: si ricontrolla qui, mai a metà partita
     screens.game.innerHTML = '';
-    MapScreen.render(screens.map, openGame, openParents);
+    MapScreen.render(screens.map, openGame, openParents, openTana);
     show('map');
+  }
+
+  /* la tana: scena dal forziere oppure visita dalla casetta */
+  function openTana(opts) {
+    show('game');
+    Tana.mount(screens.game, Object.assign({ exit: openMap }, opts));
   }
 
   function openGame(id) {
@@ -43,6 +49,7 @@
 
   // apertura diretta di un gioco per le prove: index.html#drago
   const hash = location.hash.slice(1);
-  if (hash && Games.get(hash)) { MapScreen.render(screens.map, openGame, openParents); openGame(hash); }
+  if (hash && Games.get(hash)) { MapScreen.render(screens.map, openGame, openParents, openTana); openGame(hash); }
+  else if (hash === 'tana') { MapScreen.render(screens.map, openGame, openParents, openTana); openTana({ mode: 'visit' }); }
   else openMap();
 })();
