@@ -90,7 +90,7 @@
     const opts = [1, 2, 3, 4, 0].map(n =>
       `<button data-n="${n}" class="${n === lim ? 'on' : ''}">${n || 'Senza limite'}</button>`).join('');
     const perLand = Games.LANDS.filter(l => Store.playedToday(l.id)).map(l => `${l.name}: ${Store.playedToday(l.id)}`).join(', ');
-    const caps = Games.LANDS.filter(l => l.maxPerDay && Games.forLand(l)).map(l => `${l.name}: al massimo ${l.maxPerDay} al giorno.`).join(' ');
+    const caps = Games.LANDS.filter(l => Games.landMax(l) && Games.forLand(l) && Games.get(Games.forLand(l)) && Games.isOpen(l)).map(l => `${l.name}: al massimo ${Games.landMax(l)} al giorno.`).join(' ');
     return `<h2>Partite al giorno (tutta la mappa)</h2>
       <div class="row"><div class="choice" data-daylimit>${opts}</div>
       <span class="muted">Oggi: ${Store.playedToday()}${perLand ? ' (' + perLand + ')' : ''}</span></div>
@@ -98,9 +98,41 @@
       <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: tutto dorme fino a domani e resta solo il forziere da guardare. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
   }
 
+  /* terre con la regola di apertura (il ponte): quando si apre, rimanda, apri adesso */
+  function ruleSection(l) {
+    const st = Games.openStatus(l), lilla = Store.profile() === 'lilla';
+    const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    const STATUS = {
+      open: 'Aperto',
+      now: 'Pronto: si apre la prossima volta che aprite la mappa, prima della prima partita di oggi',
+      tomorrow: 'Pronto: si apre domani, alla prima apertura della mappa',
+      delayed: st.delay ? 'Rimandato: non prima di ' + fmtDay(st.delay) : '',
+      wait: 'Non ancora',
+      adult: 'Nella nebbia: l\'avete rimesso voi, non si apre da solo'
+    };
+    const checks = st.rule ? Object.values(st.rule.checks).map(c => `<li>${c.ok ? '✓' : '·'} ${c.label}${c.info ? ` <span class="muted">(${c.info})</span>` : ''}</li>`).join('') : '';
+    let btns = '';
+    if (st.kind === 'open') btns = `<button data-ruleclose="${l.id}">Rimetti nella nebbia</button>`;
+    else {
+      if (!lilla && st.kind !== 'adult') btns += `<button data-delay="${l.id}">Rimanda di un giorno</button>`;
+      if (st.kind === 'delayed') btns += `<button data-undelay="${l.id}">Togli il rimando</button>`;
+      if (st.kind === 'adult') btns += `<button data-rulereset="${l.id}">Lascia decidere alla regola</button>`;
+      btns += `<button class="primary" data-opennow="${l.id}">Apri adesso</button>`;
+    }
+    return `<h2>${l.name}: quando si apre</h2>
+      <p class="muted">${lilla ? 'Per la draghina il ponte non si apre da solo: lo aprite voi, meglio non lo stesso giorno in cui l\'ha scoperto il cucciolo.'
+        : 'Il ponte si apre da solo alla prima apertura della mappa di un giorno, prima di qualsiasi partita, quando il bambino gioca da almeno una settimana e le ultime partite sono andate in modo tranquillo e stabile. La nebbia si alza davanti a lui (circa 5 secondi). Non ditegli quando: se chiede, rispondete «La nebbia se ne va un giorno, quando il ponte è pronto.» Se quel giorno non va bene (feste, malattia, una giornata difficile), premete "Rimanda di un giorno".'}</p>
+      <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
+      ${st.kind !== 'open' && !lilla ? `<details style="margin-top:6px"><summary class="muted" style="font-size:14px">Le condizioni, per voi (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
+        <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
+        <p class="muted" style="font-size:14px">Servono sempre le prime due; poi le quattro successive tutte insieme, oppure l'ultima. "Apri adesso" apre subito e, tornando alla mappa, il bambino vede la nebbia che si alza.</p></details>` : ''}
+      <p class="muted" style="font-size:14px">Con il ponte aperto, ogni gioco ha al massimo 2 partite al giorno (anche il drago): le torce restano quelle scelte qui sopra.</p>`;
+  }
+
   /* terre che si aprono dopo un'altra (il vulcano dopo il drago) */
   function openSection() {
-    return Games.LANDS.filter(l => l.opensAfter && Games.forLand(l) && Games.get(Games.forLand(l))).map(l => {
+    const rules = Games.LANDS.filter(l => l.opensWhen && Games.get(l.game)).map(ruleSection).join('');
+    return rules + Games.LANDS.filter(l => l.opensAfter && Games.forLand(l) && Games.get(Games.forLand(l))).map(l => {
       const open = Games.isOpen(l);
       const src = Games.LANDS.find(x => x.id === l.opensAfter.land);
       return `<h2>${l.name}: quando si apre</h2>
@@ -323,6 +355,24 @@
         render(container, onClose);
       });
     });
+    const landById = id => Games.LANDS.find(l => l.id === id);
+    container.querySelectorAll('[data-opennow]').forEach(b => b.addEventListener('click', () => {
+      Store.setOpened(b.dataset.opennow, true); Store.setReveal(b.dataset.opennow, 'pending'); render(container, onClose);
+    }));
+    container.querySelectorAll('[data-ruleclose]').forEach(b => b.addEventListener('click', () => {
+      Store.setOpened(b.dataset.ruleclose, false); render(container, onClose);
+    }));
+    container.querySelectorAll('[data-rulereset]').forEach(b => b.addEventListener('click', () => {
+      const s = Store.get(); if (s.opened) delete s.opened[b.dataset.rulereset]; Store.save(); render(container, onClose);
+    }));
+    container.querySelectorAll('[data-delay]').forEach(b => b.addEventListener('click', () => {
+      const st = Games.openStatus(landById(b.dataset.delay));
+      const base = st.delay && st.delay > st.day ? st.delay : st.day;   // ogni pressione sposta di un giorno
+      Store.setOpenDelay(b.dataset.delay, Games.addDays(base, 1)); render(container, onClose);
+    }));
+    container.querySelectorAll('[data-undelay]').forEach(b => b.addEventListener('click', () => {
+      Store.setOpenDelay(b.dataset.undelay, null); render(container, onClose);
+    }));
     container.querySelectorAll('[data-land]').forEach(box => {
       box.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -363,6 +413,14 @@
       document.body.classList.add('test-mode');
       if (t.two) Store.debugTwo(true);
       if (t.tana) { Store.setProfile('verde'); Store.debugTana(t.tana); }
+      if (t.reveal) { Store.setProfile('verde'); Store.debugReveal(t.reveal); }
+      if (t.game) {
+        Store.setProfile('verde'); Store.debugFreshDay();
+        if (t.level) Store.game(t.game).level = t.level;
+        if (t.firstTime) { const g = Store.game(t.game); g.sessions = []; g.firstDone = false; g.backGuided = false; }
+        Store.save();
+        if (goTo && goTo.game) { goTo.game(t.game); return; }
+      }
       if (!goTo) { onClose(); return; }
       (t.go === 'home' ? goTo.home : goTo.map)();
     }));

@@ -281,6 +281,33 @@
       s.opened = Object.assign({}, s.opened, { [landId]: on });
       save();
     },
+    /* giorno di gioco di una partita (AAAA-MM-GG): quello salvato, o quello della data */
+    sessionDay(sess) { return sess.day || localDay(sess.date); },
+    /* terre con la regola di apertura (il ponte): "Rimanda di un giorno" e scena della nebbia che si alza */
+    openDelay(landId) { return (load().openDelay || {})[landId] || null; },
+    setOpenDelay(landId, day) {
+      const s = load();
+      s.openDelay = Object.assign({}, s.openDelay);
+      if (day) s.openDelay[landId] = day; else delete s.openDelay[landId];
+      save();
+    },
+    revealPending(landId) { return (load().reveal || {})[landId] === 'pending'; },
+    setReveal(landId, v) {
+      const s = load();
+      s.reveal = Object.assign({}, s.reveal, { [landId]: v });
+      save();
+    },
+    /* debug: oggi senza partite (torce tutte accese), per i bottoni "Prova" */
+    debugFreshDay() { if (!test) return; load().day = null; save(); },
+    /* debug: la terra torna nella nebbia e si apre subito con la scena, al ritorno sulla mappa */
+    debugReveal(landId) {
+      if (!test) return;
+      const s = load();
+      s.day = null;
+      s.opened = Object.assign({}, s.opened, { [landId]: true });
+      s.reveal = Object.assign({}, s.reveal, { [landId]: 'pending' });
+      save();
+    },
     /* quale versione di un gioco apre una terra della mappa */
     landGame(landId) { return (load().landGame || {})[landId]; },
     setLandGame(landId, gameId) {
@@ -290,6 +317,7 @@
     },
     logSession(id, session) {
       const g = game(id);
+      if (!session.day) session.day = today();   // il giorno di gioco (in debug quello simulato)
       g.sessions.push(session);
       if (g.sessions.length > 300) g.sessions.splice(0, g.sessions.length - 300);
       save();

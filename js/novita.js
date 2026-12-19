@@ -4,12 +4,25 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '19/12/2026, pomeriggio';
+  const VERSION = '19/12/2026, sera';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
-     go: 'map' (mappa del cucciolo) o 'home' (casetta); tana: preparazione (Store.debugTana); two: casetta con due draghi. */
+     go: 'map' (mappa del cucciolo) o 'home' (casetta); tana: preparazione (Store.debugTana); two: casetta con due draghi;
+     game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
+     reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '19/12', title: 'Il ponte di Iride (ancora nella nebbia)',
+      text: 'Il terzo gioco, per tenere a mente una strada. La farfalla di Iride mostra su quali pietre saltare, il cucciolo le rifà nello stesso ordine; all\'arrivo i colori delle pietre diventano un arcobaleno. Per il bambino resta nella nebbia: si apre da solo quando le sue partite lo dicono (vedi "Il ponte della memoria: quando si apre", più sotto), oppure con "Apri adesso". Le prove qui sotto sono sulla copia di debug.',
+      try: [
+        { label: 'Gioca al ponte', game: 'ponte', hint: '"Gioca al ponte" apre il gioco al livello della copia di debug (all\'inizio è il 1). "La prima volta" è come la vedrà il bambino: goccia già scelta, strada lenta, mano sulla prima pietra.' },
+        { label: 'La prima volta', game: 'ponte', level: 1, firstTime: true },
+        { label: 'Livello 5 (la barchetta)', game: 'ponte', level: 5 },
+        { label: 'Livello 6 (il ritorno)', game: 'ponte', level: 6 },
+        { label: 'La nebbia che si alza', reveal: 'ponte', go: 'map', hint: '"La nebbia che si alza" porta alla mappa e fa vedere la scena dell\'apertura del ponte (circa 5 secondi).' }
+      ]
+    },
     {
       date: '19/12', title: 'Il debug è una copia dei profili veri',
       text: 'Accendendo il debug si copia tutto quello del bambino (gemme, tana, livelli, torce, terre aperte) e si gioca sulla copia: l\'app è identica alla sua, i dati veri non cambiano. Nel riquadro arancione: "Simula: domani mattina", "+10 gemme", "Ricopia dai profili veri". Nella sezione della tana una riga azzurra dice se toccando il forziere parte una scena, e se no perché. Accanto all\'ingranaggio c\'è il bottone aggiorna: tenerlo premuto un secondo.'

@@ -70,6 +70,18 @@
 #map-root { position:absolute; inset:0; background:#E8D6AE; }
 #map-root .land.ready { cursor:pointer; }
 #map-root .land.ready .ring { animation: landPulse 1.8s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 50%; }
+#map-root .land.still .ring { animation: none; opacity: .55; }
+#map-root .land.lifting .fog { animation: fogAway 3s ease-in .5s forwards; }
+@keyframes fogAway { to { opacity: 0; transform: translate(0,-40px) scale(1.35); } }
+#map-root .land.lifting .fog ellipse:nth-child(odd) { animation: fogLeft 3s ease-in .5s forwards; }
+#map-root .land.lifting .fog ellipse:nth-child(even) { animation: fogRight 3s ease-in .5s forwards; }
+@keyframes fogLeft { to { transform: translateX(-160px); } }
+@keyframes fogRight { to { transform: translateX(160px); } }
+#map-root .land.lifting .ring { animation: revealRing 1s ease-in-out 3.4s 2 both; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes revealRing { 0% { opacity: 0; transform: scale(.9); } 50% { opacity: 1; transform: scale(1.1); } 100% { opacity: .55; transform: scale(1); } }
+#map-root .revealBow { animation: revealBow 2.3s ease-in-out 3.5s both; }
+@keyframes revealBow { 0% { opacity: 0; } 25%, 70% { opacity: .95; } 100% { opacity: 0; } }
+#map-root .babyTurn { transition: transform .5s ease-in-out; }
 @keyframes landPulse { 0%,100% { transform: scale(1); opacity:.8; } 50% { transform: scale(1.08); opacity:.3; } }
 #map-root .mz { animation: mz 2.4s ease-in-out infinite; } #map-root .mz2 { animation-delay: .6s; }
 @keyframes mz { 0% { opacity:0; transform: translate(0,6px);} 40% {opacity:1;} 100% { opacity:0; transform: translate(8px,-12px);} }
@@ -122,6 +134,7 @@
       const st = document.createElement('style'); st.id = 'css-map'; st.textContent = CSS; document.head.appendChild(st);
     }
     Store.tanaDaily();
+    Games.openNow();   // il ponte: si apre qui, alla prima apertura della mappa della giornata, se la regola è soddisfatta
     const store = Store.get();
     const lands = Games.LANDS;
 
@@ -138,6 +151,7 @@
     const day = Games.day();
     let landsSVG = '';
     let current = null;
+    const revealing = [];
     lands.forEach(l => {
       const p = POS[l.id];
       const gid = Games.forLand(l);
@@ -145,10 +159,16 @@
       const asleep = exists && Games.day(l.id).asleep;
       const ready = exists && !asleep;
       if (exists) current = l;
-      landsSVG += `<g class="land ${ready ? 'ready' : ''}${asleep ? ' asleep' : ''}" data-game="${ready ? gid : ''}" transform="translate(${p.x},${p.y})">
+      const reveal = exists && Store.revealPending(l.id);
+      if (reveal) revealing.push(l);
+      // il giorno in cui si è alzata la nebbia la terra nuova non pulsa: un bagliore fermo, nessun invito insistente
+      const still = exists && (reveal || (Store.get().revealDay || {})[l.id] === Store.today());
+      landsSVG += `<g class="land ${ready ? 'ready' : ''}${asleep ? ' asleep' : ''}${still ? ' still' : ''}" data-land="${l.id}" data-game="${ready ? gid : ''}" transform="translate(${p.x},${p.y})">
         ${ready ? '<ellipse class="ring" cx="0" cy="10" rx="160" ry="120" fill="none" stroke="#F2B632" stroke-width="8"/>' : ''}
+        ${ready ? '<ellipse class="hit" cx="0" cy="10" rx="150" ry="110" fill="#fff" opacity="0"/>' : ''}
         ${ART[l.id]}
-        ${exists ? '' : FOG}
+        ${exists && !reveal ? '' : FOG}
+        ${reveal ? '<g class="revealBow" opacity="0">' + [['#F28A3B', 0], ['#F2C94A', 9], ['#7CC96B', 18], ['#5AB4E6', 27], ['#9B7BD8', 36]].map(([c, k]) => `<path d="M${-110 + k},-20 A${110 - k},${90 - k * 0.7} 0 0 1 ${110 - k},-20" fill="none" stroke="${c}" stroke-width="9"/>`).join('') + '</g>' : ''}
         ${asleep && l.id !== 'grotta' ? ZZZ : ''}
       </g>`;
     });
@@ -189,16 +209,16 @@
         <g opacity=".35" fill="#C9AE7A">
           <circle cx="120" cy="120" r="3"/><circle cx="1100" cy="90" r="4"/><circle cx="980" cy="740" r="3"/><circle cx="330" cy="720" r="4"/>
         </g>
-        <path d="${d}" fill="none" stroke="#B08A55" stroke-width="8" stroke-dasharray="4 18" stroke-linecap="round"/>
+        <path d="${d}" fill="none" stroke="#B08A55" stroke-width="8" stroke-dasharray="4 18" stroke-linecap="round" pointer-events="none"/>
         <!-- casa di partenza -->
         <g class="home${homeOpen ? ' open' : ''}" transform="translate(70,720)"><circle r="70" cy="-20" fill="transparent"/><g class="homeArt">${hasTana ? TANA : HOUSE}</g></g>
         ${landsSVG}
         <g class="torches">${torches}</g>
         ${day.night ? '<rect class="nightVeil" width="1200" height="800" fill="#1E2346" opacity=".42"/>' : ''}
         <!-- il cucciolo sulla terra attuale (di notte dorme) -->
-        <g transform="translate(${cur.x - 120},${cur.y + 70})">${day.night ? ZZZ_BABY : ''}<g class="baby${day.night ? ' sleeping' : ''}">
+        <g transform="translate(${cur.x - 120},${cur.y + 70})">${day.night ? ZZZ_BABY : ''}<g class="babyTurn"><g class="baby${day.night ? ' sleeping' : ''}">
           ${Characters.small(who)}
-        </g></g>
+        </g></g></g>
         <!-- forziere -->
         <g class="chest" transform="translate(1060,700)">
           ${shine ? `<circle class="chestShine" r="150" fill="#FFE08A" opacity="${(0.15 + shine * 0.35).toFixed(2)}"/>` : ''}
@@ -220,6 +240,26 @@
         <svg viewBox="0 0 24 24"><path fill="#6B6478" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4c0-.6-.1-1.1-.2-1.6l2-1.6-2-3.4-2.4 1a8 8 0 0 0-2.8-1.6L15.2 2h-4l-.4 2.6a8 8 0 0 0-2.8 1.6l-2.4-1-2 3.4 2 1.6a8 8 0 0 0 0 3.2l-2 1.6 2 3.4 2.4-1c.8.7 1.8 1.3 2.8 1.6l.4 2.6h4l.4-2.6c1-.3 2-.9 2.8-1.6l2.4 1 2-3.4-2-1.6c.1-.5.2-1 .2-1.6z"/></svg>
       </button>
     </div>`;
+
+    /* la nebbia si alza su una terra appena aperta (il ponte): circa 5 secondi, una volta sola.
+       La scena si segna come vista subito: se viene interrotta, la terra resta aperta e non si ripete. */
+    if (revealing.length) {
+      const rootEl = container.querySelector('#map-root');
+      rootEl.classList.add('busy');
+      const today = Store.today();
+      revealing.forEach(l => {
+        Store.setReveal(l.id, 'seen');
+        const s = Store.get(); s.revealDay = Object.assign({}, s.revealDay, { [l.id]: today }); Store.save();
+        const g = container.querySelector(`.land[data-land="${l.id}"]`);
+        g.classList.add('lifting');
+        // il cucciolo si gira verso la terra
+        const turn = container.querySelector('.babyTurn');
+        if (turn && cur.x > POS[l.id].x) { turn.style.transform = 'scale(-1,1)'; setTimeout(() => { turn.style.transform = ''; }, 4600); }
+        try { Sound.noise(2.6, 'bandpass', 900, 0.8, 0.05, 0.6, 400); } catch (e) { /* va bene così */ }
+        [523, 659, 784, 988, 1175].forEach((f, i) => setTimeout(() => { try { Sound.tone('sine', f, f, 0.5, 0.07); } catch (e) { /* va bene così */ } }, 3400 + i * 170));
+      });
+      setTimeout(() => { if (rootEl.isConnected) rootEl.classList.remove('busy'); }, 5200);
+    }
 
     // apertura al rilascio del dito, se era iniziato sulla stessa terra
     container.querySelectorAll('.land.ready').forEach(g => {

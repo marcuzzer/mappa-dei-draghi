@@ -8,14 +8,82 @@
   /* Le terre della mappa, nell'ordine del percorso.
      game: id del gioco che la apre, null se è ancora da costruire. */
   const LANDS = [
-    { id: 'grotta',  name: 'La grotta del drago che dorme', skill: 'Fermarsi e aspettare (inibizione)',        game: 'drago', variants: ['drago', 'drago-b'] },
-    { id: 'ponte',   name: 'Il ponte della memoria',        skill: 'Tenere a mente (memoria di lavoro)',         game: null },
+    // con il ponte aperto anche il drago ha al massimo 2 partite al giorno: ogni giorno almeno due giochi diversi
+    { id: 'grotta',  name: 'La grotta del drago che dorme', skill: 'Fermarsi e aspettare (inibizione)',        game: 'drago', variants: ['drago', 'drago-b'],
+      maxPerDayWhenOpen: { land: 'ponte', n: 2 } },
+    // il ponte si apre con una regola sui dati (vedi openRule): alla prima apertura della mappa di una giornata,
+    // prima della prima partita; al massimo 2 partite al giorno
+    { id: 'ponte',   name: 'Il ponte della memoria',        skill: 'Tenere a mente (memoria di lavoro)',         game: 'ponte',
+      maxPerDay: 2, opensWhen: 'rule' },
     { id: 'bosco',   name: 'Il bosco che cambia',           skill: 'Cambiare regola (flessibilità)',             game: null },
     { id: 'torre',   name: 'La torre dei piani',            skill: 'Pensare prima di fare (pianificazione)',     game: null },
     // il vulcano si apre dopo 3 partite di fila al drago finite senza uscire a metà; al massimo 2 partite al giorno
     { id: 'vulcano', name: 'Il vulcano tranquillo',         skill: 'Riprovare quando non riesce (frustrazione)', game: 'vulcano',
       maxPerDay: 2, opensAfter: { land: 'grotta', games: 3 } }
   ];
+
+  /* ---- regola di apertura del ponte (decisa dagli esperti il 19/12/2026) ----
+     Si guarda ai giorni di gioco fino a ieri (asOf = il giorno in cui si aprirebbe).
+     Sempre: prima scena della tana vista da almeno 2 giorni; nell'ultimo giorno di gioco tutte le partite finite,
+     senza "un'ultima facile".
+     Poi A oppure B.
+     A: almeno 8 giorni di gioco; negli ultimi 3 giorni di gioco partite tutte finite, senza "ultima facile",
+        senza uscite dopo un tiro non riuscito e senza livelli scesi (drago e vulcano); drago, ultime 2 partite:
+        almeno 75% senza farsi vedere tra i risvegli in cui camminava; vulcano: almeno 2 partite al livello 4 o oltre
+        e, negli ultimi 3 giorni, leva dalla parte giusta in almeno 2 casi su 3 dopo un tiro non riuscito.
+     B (rete di sicurezza): almeno 12 giorni di gioco. */
+  const addDays = (day, n) => {
+    const [y, m, d] = day.split('-').map(Number);
+    const t = new Date(y, m - 1, d + n);
+    return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  };
+  const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
+  function openRule(asOf) {
+    const all = [];
+    Object.entries(Store.get().games || {}).forEach(([id, g]) => (g.sessions || []).forEach(s => {
+      if (!s.ignored) all.push(Object.assign({ _game: id, _day: Store.sessionDay(s) }, s));
+    }));
+    const past = all.filter(s => s._day < asOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const days = [...new Set(past.map(s => s._day))].sort();
+    const last3 = days.slice(-3), lastDay = days[days.length - 1];
+    const inLast3 = past.filter(s => last3.includes(s._day));
+    const clean = s => s.completed && !s.easyAccepted;
+    const t = Store.tana();
+    const tanaDay = t.firstSeen ? Store.sessionDay({ date: t.firstSeen }) : null;
+    // livelli scesi negli ultimi 3 giorni: una partita a un livello più basso della partita prima dello stesso gioco
+    const dropped = ['drago', 'drago-b', 'vulcano'].some(id => {
+      const ss = past.filter(s => s._game === id);
+      return ss.some((s, i) => i > 0 && last3.includes(s._day) && s.level < ss[i - 1].level);
+    });
+    const drago = past.filter(s => s._game === 'drago' || s._game === 'drago-b').slice(-2);
+    let walk = 0, ok = 0;
+    drago.forEach(s => {
+      const w = s.walk !== undefined ? s.walk : Math.max(0, (s.awakes || 0) - (s.idle || 0));
+      walk += w; ok += s.walkOk !== undefined ? s.walkOk : Math.max(0, w - (s.caught || 0));
+    });
+    const vul = past.filter(s => s._game === 'vulcano');
+    const vul4 = vul.filter(s => s.level >= 4).length;
+    const vulLast = vul.filter(s => last3.includes(s._day));
+    const adjN = vulLast.reduce((a, s) => a + (s.adjAfterFail || 0), 0), adjR = vulLast.reduce((a, s) => a + (s.adjRight || 0), 0);
+    const pct = (a, b) => Math.round(a / b * 100) + '%';
+    const checks = {
+      tana: { ok: !!tanaDay && dayDiff(tanaDay, asOf) >= 2,
+        label: 'Prima volta nella tana da almeno 2 giorni', info: tanaDay ? 'fatta il ' + tanaDay.slice(8) + '/' + tanaDay.slice(5, 7) : 'non ancora' },
+      lastDay: { ok: !!lastDay && past.filter(s => s._day === lastDay).every(clean),
+        label: 'Ultimo giorno di gioco: partite tutte finite', info: lastDay ? '' : 'nessuna partita' },
+      days8: { ok: days.length >= 8, label: 'Almeno 8 giorni di gioco', info: days.length + ' giorni' },
+      steady: { ok: last3.length > 0 && inLast3.every(s => clean(s) && !s.exitAfterFail) && !dropped,
+        label: 'Ultimi 3 giorni: partite finite, nessuna uscita dopo un tiro non riuscito, nessun livello sceso', info: dropped ? 'un livello è sceso' : '' },
+      drago: { ok: drago.length >= 2 && walk > 0 && ok / walk >= 0.75,
+        label: 'Drago, ultime 2 partite: almeno 75% senza farsi vedere mentre camminava', info: walk ? pct(ok, walk) : '-' },
+      vulcano: { ok: vul4 >= 2 && (adjN === 0 || adjR / adjN >= 2 / 3),
+        label: 'Vulcano: almeno 2 partite al livello 4 o oltre, e leva dalla parte giusta in 2 casi su 3', info: vul4 + ' partite al 4+' + (adjN ? ', leva ' + adjR + '/' + adjN : '') },
+      days12: { ok: days.length >= 12, label: 'Oppure: almeno 12 giorni di gioco (rete di sicurezza)', info: days.length + ' giorni' }
+    };
+    const A = checks.days8.ok && checks.steady.ok && checks.drago.ok && checks.vulcano.ok;
+    const B = checks.days12.ok;
+    return { ok: checks.tana.ok && checks.lastDay.ok && (A || B), via: A ? 'A' : B ? 'B' : null, checks, playDays: days.length };
+  }
 
   window.Games = {
     register(def) { games[def.id] = def; },
@@ -38,6 +106,7 @@
     },
     /* una terra è aperta se non dipende da altre, o se le ultime partite della terra prima sono finite intere */
     isOpen(land) {
+      if (land.opensWhen) return Store.openedState(land.id) === true;   // si apre solo con openNow (mappa) o a mano
       if (!land.opensAfter) return true;
       const st = Store.openedState(land.id);
       if (st !== undefined) return st;
@@ -48,13 +117,52 @@
       if (last.length >= n && last.every(s => s.completed)) { Store.setOpened(land.id); return true; }
       return false;
     },
+    openRule,
+    addDays,
+    /* stato della terra con la regola, per l'area genitori.
+       'open' | 'now' (si apre alla prossima apertura della mappa) | 'tomorrow' | 'delayed' | 'wait' | 'adult' (chiusa a mano) */
+    openStatus(land) {
+      const st = Store.openedState(land.id);
+      if (st === true) return { kind: 'open' };
+      const today = Store.today(), played = Store.playedToday() > 0;
+      const day = played ? addDays(today, 1) : today;          // il prossimo giorno in cui può aprirsi
+      const delay = Store.openDelay(land.id);
+      const rule = openRule(day);
+      if (st === false) return { kind: 'adult', rule, day };
+      if (delay && delay > day) return { kind: 'delayed', rule, day, delay };
+      if (!rule.ok) return { kind: 'wait', rule, day };
+      return { kind: played ? 'tomorrow' : 'now', rule, day };
+    },
+    /* alla prima apertura della mappa della giornata, prima della prima partita: se la regola è soddisfatta
+       la terra si apre e parte la scena della nebbia. Solo per il cucciolo (per la draghina la apre l'adulto). */
+    openNow() {
+      if (Store.profile() !== 'verde' || Store.playedToday() > 0) return [];
+      const today = Store.today();
+      return LANDS.filter(l => l.opensWhen && Games.get(l.game) && Store.openedState(l.id) === undefined).filter(l => {
+        const delay = Store.openDelay(l.id);
+        if (delay && delay > today) return false;
+        if (!openRule(today).ok) return false;
+        Store.setOpened(l.id, true);
+        Store.setReveal(l.id, 'pending');
+        return true;
+      });
+    },
+    /* partite al giorno di una terra (0 = nessun massimo suo) */
+    landMax(land) {
+      if (!land) return 0;
+      if (land.maxPerDay) return land.maxPerDay;
+      const w = land.maxPerDayWhenOpen;
+      if (w) { const other = LANDS.find(l => l.id === w.land); if (other && Games.get(other.game) && this.isOpen(other)) return w.n; }
+      return 0;
+    },
     /* stato della giornata: torce, notte sulla mappa, terra che dorme fino a domani */
     day(landId) {
       const limit = Store.dayLimit(), done = Store.playedToday();
       const land = LANDS.find(l => l.id === landId);
       const landDone = landId ? Store.playedToday(landId) : 0;
       const night = limit > 0 && done >= limit;
-      const landFull = !!(land && land.maxPerDay && limit > 0 && landDone >= land.maxPerDay);
+      const max = this.landMax(land);
+      const landFull = !!(max && limit > 0 && landDone >= max);
       return { limit, done, landDone, night, asleep: night || landFull };
     },
     /* la partita che sta per cominciare è l'ultima? 'day': ultima della giornata; 'land': ultima in questa terra */
@@ -63,7 +171,8 @@
       if (d.limit <= 0 || d.asleep) return null;
       if (d.done + 1 >= d.limit) return 'day';
       const land = LANDS.find(l => l.id === landId);
-      if (land && land.maxPerDay && d.landDone + 1 >= land.maxPerDay) return 'land';
+      const max = this.landMax(land);
+      if (max && d.landDone + 1 >= max) return 'land';
       return null;
     },
     LANDS
