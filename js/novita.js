@@ -1,0 +1,95 @@
+/* Versione dell'app, novità da provare in debug e bottone "aggiorna".
+   Il bottone aggiorna sta accanto all'ingranaggio, sulla mappa e sulla casetta: si tiene premuto 1 secondo
+   (come l'ingranaggio, così un tocco per caso non fa niente). Riscarica i file dell'app saltando la cache
+   e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
+   Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
+(function () {
+  const VERSION = '19/12/2026';
+
+  /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
+     go: 'map' (mappa del cucciolo) o 'home' (casetta). */
+  const LIST = [
+    {
+      date: '19/12', title: 'La tana a pezzi',
+      text: 'Ogni oggetto della tana ha 5 pezzi da 10 gemme. Sul banco c\'è l\'oggetto in costruzione; ogni pezzo aggiunge una nota. Il quinto arriva sempre da solo, con la scena del traguardo. Le frasi da dire stanno nella sezione della tana, qui sotto.',
+      try: [
+        { label: 'Primo pezzo dei sandali', tana: 'primo-pezzo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
+        { label: 'Il traguardo (quinto pezzo)', tana: 'traguardo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
+        { label: 'Come la vedrà il bambino', tana: 'copia', go: 'map', hint: 'Gemme e tana sono copiate dal profilo vero (che non cambia). Se c\'è il fiocco sul forziere, toccatelo: è la scena della sua prossima mattina.' }
+      ]
+    },
+    {
+      date: '18/12', title: 'Due giocatori',
+      text: 'La casetta con il papà drago: il cucciolo verde a sinistra, la draghina lilla a destra. Chi ha finito le partite dorme sotto l\'ala.',
+      try: [{ label: 'Apri la casetta', go: 'home' }]
+    },
+    {
+      date: '18/12', title: 'Il drago conta meglio',
+      text: 'Il livello del drago sale o scende contando solo i risvegli in cui il cucciolo stava camminando. Non si vede sullo schermo: cambia solo quando il gioco diventa più facile o più difficile.'
+    },
+    {
+      date: '18/12', title: 'La prima volta nella tana',
+      text: 'La prima scena della tana, da guardare insieme: le gemme volano dal forziere alla casetta e nasce il primo pezzo.',
+      try: [{ label: 'La prima volta', tana: 'prima-volta', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' }]
+    }
+  ];
+
+  const CSS = `
+.refresh { position:absolute; top: calc(14px + env(safe-area-inset-top)); right: calc(82px + env(safe-area-inset-right));
+  width:56px; height:56px; border-radius:50%; border:0; padding:0; background: rgba(43,36,64,.12); display:grid; place-items:center; }
+#home-root .refresh { background: rgba(255,255,255,.35); }
+.refresh svg { width:28px; height:28px; grid-area: 1 / 1; }
+.refresh .prog { width:56px; height:56px; }
+.refresh.loading .arrow { animation: refreshSpin .9s linear infinite; transform-origin: 50% 50%; }
+@keyframes refreshSpin { to { transform: rotate(360deg); } }
+.refresh.failed .arrow { stroke: #C9C2D4; }
+`;
+  try { const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st); } catch (e) { /* va bene così */ }
+
+  const BUTTON = `<button class="refresh" aria-label="Aggiorna l'app">
+    <svg class="prog" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="none" stroke="#2B2440" stroke-width="4" stroke-dasharray="157" stroke-dashoffset="157" transform="rotate(-90 28 28)"/></svg>
+    <svg class="arrow" viewBox="0 0 24 24" fill="none" stroke="#6B6478" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20.5 3.5v5h-5"/></svg>
+  </button>`;
+
+  /* riscarica index.html, script, fogli di stile e manifest saltando la cache, poi ricarica la pagina.
+     Senza rete non ricarica (la pagina resterebbe bianca): il bottone diventa grigio per un momento. */
+  async function refreshNow(btn) {
+    btn.classList.add('loading');
+    const here = location.href.split('#')[0];
+    const urls = [here]
+      .concat([...document.scripts].map(s => s.src).filter(Boolean))
+      .concat([...document.querySelectorAll('link[rel="stylesheet"], link[rel="manifest"]')].map(l => l.href));
+    const get = u => Promise.race([
+      fetch(u, { cache: 'reload' }).then(r => { if (!r.ok) throw new Error(r.status); return r; }),
+      new Promise((_, no) => setTimeout(() => no(new Error('tempo')), 10000))
+    ]);
+    try {
+      await get(here);   // prima la pagina: se non arriva, niente ricarica
+      await Promise.allSettled(urls.slice(1).map(get));
+      location.replace(here);
+    } catch (e) {
+      btn.classList.remove('loading'); btn.classList.add('failed');
+      setTimeout(() => btn.classList.remove('failed'), 2500);
+    }
+  }
+
+  /* tenere premuto 1 secondo, con l'anello che si riempie */
+  function wire(container) {
+    const btn = container.querySelector('.refresh');
+    if (!btn) return;
+    const ring = btn.querySelector('.prog circle');
+    let start = 0, rafId = null, busy = false;
+    const cancel = () => { cancelAnimationFrame(rafId); ring.setAttribute('stroke-dashoffset', 157); };
+    const tick = now => {
+      const k = Math.min(1, (now - start) / 1000);
+      ring.setAttribute('stroke-dashoffset', 157 * (1 - k));
+      if (k >= 1) { cancel(); busy = true; refreshNow(btn).finally(() => { busy = false; }); return; }
+      rafId = requestAnimationFrame(tick);
+    };
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); if (busy) return; start = performance.now(); rafId = requestAnimationFrame(tick); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancel));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+  }
+
+  window.Novita = { VERSION, LIST, BUTTON, wire, refreshNow };
+})();

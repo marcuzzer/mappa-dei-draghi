@@ -85,6 +85,8 @@ body.test-mode::before {
   pointer-events: none;
 }
 .parents .testbox { margin-top: 20px; padding: 14px 16px; border-radius: 12px; background: #FFF1E3; border: 2px solid #E8742A; }
+.parents .news { margin-top: 20px; padding: 4px 16px 12px; border-radius: 12px; background: #EEF5FF; border: 2px solid #7FA8D8; }
+.parents .news .item { border-top: 1px solid #C9DAEE; padding-top: 6px; margin-top: 8px; }
 .parents .switch { position: relative; display: inline-block; width: 56px; height: 32px; }
 .parents .switch input { opacity: 0; width: 0; height: 0; }
 .parents .switch .slider { position: absolute; inset: 0; background: #CFC6B4; border-radius: 16px; transition: background .2s; cursor: pointer; }

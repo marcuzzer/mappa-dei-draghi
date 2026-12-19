@@ -214,6 +214,7 @@
         <g class="flyLayer"></g>
       </svg>
       ${onHome ? `<button class="who" aria-label="Casetta"><svg viewBox="-40 -75 80 80"><g transform="translate(${who === 'lilla' ? -6 : -8},0)">${Characters.small(who)}</g></svg></button>` : ''}
+      ${Novita.BUTTON}
       <button class="gear" aria-label="Area genitori">
         <svg class="prog" viewBox="0 0 56 56"><circle cx="28" cy="28" r="25" fill="none" stroke="#2B2440" stroke-width="4" stroke-dasharray="157" stroke-dashoffset="157" transform="rotate(-90 28 28)"/></svg>
         <svg viewBox="0 0 24 24"><path fill="#6B6478" d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 4c0-.6-.1-1.1-.2-1.6l2-1.6-2-3.4-2.4 1a8 8 0 0 0-2.8-1.6L15.2 2h-4l-.4 2.6a8 8 0 0 0-2.8 1.6l-2.4-1-2 3.4 2 1.6a8 8 0 0 0 0 3.2l-2 1.6 2 3.4 2.4-1c.8.7 1.8 1.3 2.8 1.6l.4 2.6h4l.4-2.6c1-.3 2-.9 2.8-1.6l2.4 1 2-3.4-2-1.6c.1-.5.2-1 .2-1.6z"/></svg>
@@ -352,6 +353,7 @@
       });
     }
 
+    Novita.wire(container);
     // l'area genitori si apre tenendo premuto l'ingranaggio per 1,5 secondi
     const gear = container.querySelector('.gear');
     const ring = gear.querySelector('.prog circle');

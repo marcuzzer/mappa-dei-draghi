@@ -50,7 +50,7 @@
 
   function openParents() {
     Store.refreshMode();
-    ParentsScreen.render(screens.parents, openStart);
+    ParentsScreen.render(screens.parents, openStart, { map: openMap, home: openHome });
     show('parents');
     screens.parents.scrollTop = 0;
   }

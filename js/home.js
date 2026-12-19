@@ -107,7 +107,7 @@
         ${wingSVG('verde', dv.night)}${wingSVG('lilla', dl.night)}
         ${night ? '<rect width="1200" height="800" fill="#1E2346" opacity=".35" pointer-events="none"/>' : ''}
       </svg>
-      ${GEAR}
+      ${Novita.BUTTON}${GEAR}
     </div>`;
     const root = container.querySelector('#home-root');
     if (night) {
@@ -149,6 +149,7 @@
       setTimeout(() => { if (container.contains(root)) onPick(p); }, 2000);
     }
 
+    Novita.wire(container);
     // l'area genitori: tenere premuto l'ingranaggio per 1,5 secondi
     const gear = container.querySelector('.gear');
     const ring = gear.querySelector('.prog circle');

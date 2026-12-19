@@ -125,6 +125,17 @@
       : `<p class="muted">Per provare giochi e livelli senza toccare gemme, partite e livelli del bambino. Si apre un profilo a parte, con tutte le terre aperte e senza limite di partite. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
   }
 
+  /* novità delle ultime versioni: i bottoni "Prova" accendono il debug (se è spento), preparano il profilo di debug e portano alla scena */
+  function newsSection() {
+    const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    return `<div class="news"><h2>Novità <span class="muted" style="font-size:15px;font-weight:400">(versione del ${Novita.VERSION})</span></h2>
+      <p class="muted" style="font-size:14px">I bottoni "Prova" accendono la modalità debug, se è spenta, e portano dritti alla novità. Il profilo vero del bambino non cambia.</p>
+      ${Novita.LIST.map((n, i) => `<div class="item"><p><b>${esc(n.date)}: ${esc(n.title)}.</b> ${esc(n.text)}</p>
+        ${n.try ? `<div class="row">${n.try.map((t, j) => `<button data-try="${i}.${j}">Prova: ${esc(t.label)}</button>`).join('')}</div>
+        ${n.try.filter(t => t.hint).length ? `<p class="muted" style="font-size:14px">${esc([...new Set(n.try.map(t => t.hint).filter(Boolean))].join(' '))}</p>` : ''}` : ''}</div>`).join('')}
+    </div>`;
+  }
+
   const nObj = n => n === 1 ? '1 oggetto' : n + ' oggetti';
   const NAME = { verde: 'Cucciolo verde', lilla: 'Draghina lilla' };
   const face = q => `<svg viewBox="-40 -75 80 80" width="40" height="40" style="vertical-align:middle">${Characters.small(q)}</svg>`;
@@ -233,13 +244,16 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   }
 
-  function render(container, onClose) {
+  let goTo = null;   // { map, home }: dove portano i bottoni "Prova"
+  function render(container, onClose, go) {
+    if (go) goTo = go;
     const defs = Games.all();
     container.innerHTML = `<div class="wrap">
       <button class="close primary">${Store.twoPlayers() ? 'Torna alla casetta' : 'Torna alla mappa'}</button>
       <h1>Area genitori${Store.isTest() ? ' (debug)' : ''}${Store.twoPlayers() ? ': ' + NAME[Store.profile()] : ''}</h1>
       <p class="muted">I dati restano solo su questo iPad, a meno che non li mandiate voi (in fondo, "Manda i dati").</p>
       ${testSection()}
+      ${newsSection()}
       ${playersSection()}
       ${Store.profile() === 'lilla'
         ? `<p style="margin-top:16px">Gemme nel cestino${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b> (chi gioca non vede il numero, vede il cestino riempirsi)</p>`
@@ -339,6 +353,21 @@
       }
     });
     container.querySelector('.share').addEventListener('click', () => shareData());
+    container.querySelectorAll('[data-try]').forEach(b => b.addEventListener('click', () => {
+      const [i, j] = b.dataset.try.split('.').map(Number), t = Novita.LIST[i].try[j];
+      if (!Store.isTest()) {
+        if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità debug non è disponibile.'); return; }
+        openAllLands();
+      }
+      document.body.classList.add('test-mode');
+      if (t.tana) {
+        Store.setProfile('verde');
+        const chest = Store.debugTana(t.tana);
+        if (t.tana === 'copia' && chest < Store.tanaMin) alert(`Nel forziere del bambino ci sono ${chest} gemme: per un pezzo nuovo ne servono ${Store.tanaMin}. Vedete la mappa e la tana come sono adesso.`);
+      }
+      if (!goTo) { onClose(); return; }
+      (t.go === 'home' ? goTo.home : goTo.map)();
+    }));
     const tPrep = container.querySelector('.tana-prep');
     if (tPrep) tPrep.addEventListener('click', () => { Store.tanaPrepare(); onClose(); });
     const tFour = container.querySelector('.tana-four');

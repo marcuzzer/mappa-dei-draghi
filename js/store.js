@@ -379,6 +379,38 @@
       t.readyDate = null;
       save();
     },
+    /* debug, per le novità: prepara la tana del cucciolo di debug per vedere subito una scena.
+       'primo-pezzo': lira vecchia appesa e gemme per un pezzo dei sandali; 'traguardo': sandali a 4 pezzi e gemme per il quinto;
+       'prima-volta': tana vuota e gemme per la prima scena; 'copia': gemme e tana del profilo vero del cucciolo.
+       Restituisce le gemme del forziere dopo la preparazione, o -1 se non si può. */
+    debugTana(kind) {
+      if (!test || profile !== 'verde') return -1;
+      const s = load(), now = new Date().toISOString();
+      const C = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
+      const cols = k => Array.from({ length: 10 }, (_, i) => C[(i + k) % 5]);
+      const lira = { type: 0, round: 0, colors: cols(0), date: now };
+      const seen = ['prova-1', 'prova-2', 'prova-3'];
+      if (kind === 'primo-pezzo') {
+        s.tana = { objects: [lira], current: null, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
+        s.gems = 10 + TANA_MIN;
+      } else if (kind === 'traguardo') {
+        const pieces = [0, 1, 2, 3].map(k => ({ colors: cols(k + 1), date: now }));
+        s.tana = { objects: [lira], current: { type: 1, round: 0, pieces, start: now }, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
+        s.gems = 10 + 40 + TANA_MIN;
+      } else if (kind === 'prima-volta') {
+        s.tana = { objects: [], current: null, seenDays: [], visits: [], prepUntil: Date.now() + PREP_MIN * 60000 };
+        s.gems = TANA_MIN;
+      } else if (kind === 'copia') {
+        let real = null;
+        try { real = JSON.parse(localStorage.getItem(KEY)); } catch (e) { real = null; }
+        if (!real || typeof real !== 'object') real = blank();
+        s.gems = Number.isInteger(real.gems) ? real.gems : 0;
+        s.tana = real.tana && typeof real.tana === 'object' ? JSON.parse(JSON.stringify(real.tana)) : {};
+        tanaOf(s).readyDate = null;
+      } else return -1;
+      save();
+      return chestOf(s);
+    },
     /* ripristino del tesoro (gemme e tana) dal file di "Manda i dati".
        Restituisce null se il file non va bene, altrimenti un riassunto e la funzione per applicarlo. */
     readTreasure(text) {
