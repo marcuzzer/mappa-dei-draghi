@@ -4,24 +4,29 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '19/12/2026';
+  const VERSION = '19/12/2026, pomeriggio';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
-     go: 'map' (mappa del cucciolo) o 'home' (casetta). */
+     Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
+     go: 'map' (mappa del cucciolo) o 'home' (casetta); tana: preparazione (Store.debugTana); two: casetta con due draghi. */
   const LIST = [
+    {
+      date: '19/12', title: 'Il debug è una copia dei profili veri',
+      text: 'Accendendo il debug si copia tutto quello del bambino (gemme, tana, livelli, torce, terre aperte) e si gioca sulla copia: l\'app è identica alla sua, i dati veri non cambiano. Nel riquadro arancione: "Simula: domani mattina", "+10 gemme", "Ricopia dai profili veri". Nella sezione della tana una riga azzurra dice se toccando il forziere parte una scena, e se no perché. Accanto all\'ingranaggio c\'è il bottone aggiorna: tenerlo premuto un secondo.'
+    },
     {
       date: '19/12', title: 'La tana a pezzi',
       text: 'Ogni oggetto della tana ha 5 pezzi da 10 gemme. Sul banco c\'è l\'oggetto in costruzione; ogni pezzo aggiunge una nota. Il quinto arriva sempre da solo, con la scena del traguardo. Le frasi da dire stanno nella sezione della tana, qui sotto.',
       try: [
         { label: 'Primo pezzo dei sandali', tana: 'primo-pezzo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
         { label: 'Il traguardo (quinto pezzo)', tana: 'traguardo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
-        { label: 'Come la vedrà il bambino', tana: 'copia', go: 'map', hint: 'Gemme e tana sono copiate dal profilo vero (che non cambia). Se c\'è il fiocco sul forziere, toccatelo: è la scena della sua prossima mattina.' }
+        { label: 'Il suo prossimo pezzo', tana: 'prossimo', go: 'map', hint: '"Il suo prossimo pezzo" parte dalla tana vera del bambino (che non cambia) e aggiunge le gemme che mancano, se mancano: è la scena che vedrà quando avrà le gemme.' }
       ]
     },
     {
       date: '18/12', title: 'Due giocatori',
       text: 'La casetta con il papà drago: il cucciolo verde a sinistra, la draghina lilla a destra. Chi ha finito le partite dorme sotto l\'ala.',
-      try: [{ label: 'Apri la casetta', go: 'home' }]
+      try: [{ label: 'Apri la casetta', go: 'home', two: true }]
     },
     {
       date: '18/12', title: 'Il drago conta meglio',

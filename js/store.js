@@ -3,10 +3,13 @@
    il gioco funziona lo stesso e i progressi durano fino alla chiusura. */
 (function () {
   const KEY = 'mappa-dei-draghi.v1';
-  /* modalità debug dell'adulto: un profilo a parte, con le sue gemme, partite e livelli.
-     Dura qualche ora e poi si chiude da sola, così il bambino non ci gioca per sbaglio. */
+  /* modalità debug dell'adulto: all'accensione copia i profili veri, poi tutto quello che succede
+     resta nella copia e i profili veri non cambiano. Funziona come l'app normale, con in più i comandi
+     per simulare (domani mattina, gemme in più, scene pronte). Dura qualche ora e poi si chiude da sola,
+     così il bambino non ci gioca per sbaglio. */
   const TEST_KEY = 'mappa-dei-draghi.prova';
   const MODE_KEY = 'mappa-dei-draghi.prova-fino';
+  const SHIFT_KEY = 'mappa-dei-draghi.prova-giorni';   // giorni simulati in avanti
   const TEST_HOURS = 3;
   /* due giocatori: 'verde' (il cucciolo, i dati di sempre) e 'lilla' (la draghina), ognuno con il suo salvataggio.
      La casa ricorda se la draghina è attiva e chi sta giocando. In debug ci sono sempre tutti e due. */
@@ -15,6 +18,7 @@
   let memory = null;
   let test = false;   // si ricontrolla solo aprendo la mappa, mai a metà partita
   let profile = 'verde';
+  let dayShift = 0;
 
   function blank() {
     return { gems: 0, games: {} };
@@ -26,7 +30,7 @@
   function setHome(patch) {
     try { localStorage.setItem(HOME_KEY, JSON.stringify(Object.assign(home(), patch))); } catch (e) { /* va bene così */ }
   }
-  const twoOn = () => test || !!home().lilla;
+  const twoOn = () => !!home().lilla || (test && !!home().dueProva);
   const keyFor = (p, t) => (t ? TEST_KEY : KEY) + (p === 'lilla' ? '.lilla' : '');
   function pickProfile() {
     const h = home(), want = test ? h.chiProva : h.chi;
@@ -41,6 +45,7 @@
   function refreshMode() {
     const t = !!testUntil();
     if (t !== test) { test = t; memory = null; }
+    try { dayShift = test ? (+localStorage.getItem(SHIFT_KEY) || 0) : 0; } catch (e) { dayShift = 0; }
     pickProfile();
     return test;
   }
@@ -55,7 +60,6 @@
     }
     if (!memory.games) memory.games = {};
     if (typeof memory.gems !== 'number') memory.gems = 0;
-    if (test && memory.dayLimit === undefined) memory.dayLimit = 0;   // in debug, senza limite finché l'adulto non lo cambia
     return memory;
   }
 
@@ -123,7 +127,7 @@
 
   // data di oggi sul dispositivo, per il limite di partite al giorno
   function today() {
-    const d = new Date();
+    const d = new Date(Date.now() + dayShift * 86400000);   // in debug si può simulare un giorno dopo
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
@@ -144,7 +148,6 @@
   const daysSince = iso => Math.floor((new Date(today()) - new Date(iso)) / 86400000);
   const limitOf = (d, p) => {
     if (d.dayLimit !== undefined) return d.dayLimit;
-    if (test) return 0;
     if (p === 'lilla') return d.firstDay && daysSince(d.firstDay) >= 7 ? 2 : 1;
     return 3;
   };
@@ -216,14 +219,33 @@
     isTest() { return test; },
     testUntil,
     refreshMode,
+    /* accende il debug (o lo ricomincia): i profili di debug diventano una copia di quelli veri */
     startTest() {
-      try { localStorage.setItem(MODE_KEY, String(Date.now() + TEST_HOURS * 3600 * 1000)); } catch (e) { return false; }
+      try {
+        PROFILES.forEach(p => {
+          const raw = localStorage.getItem(keyFor(p, false));
+          if (raw) localStorage.setItem(keyFor(p, true), raw); else localStorage.removeItem(keyFor(p, true));
+        });
+        localStorage.setItem(SHIFT_KEY, '0');
+        localStorage.setItem(MODE_KEY, String(Date.now() + TEST_HOURS * 3600 * 1000));
+      } catch (e) { return false; }
+      setHome({ chiProva: home().chi || 'verde', dueProva: false });
+      memory = null; test = false;
       refreshMode();
       return test;
     },
-    /* in debug, di solito si saltano le introduzioni della prima partita (veglie guidate, aiuti);
-       l'adulto le riaccende per vederle */
-    skipIntro() { return test && !load().showIntro; },
+    /* debug: il giorno dopo, di mattina (torce di nuovo accese, la tana conta i pezzi pronti) */
+    debugNextDay() {
+      if (!test) return;
+      dayShift++;
+      try { localStorage.setItem(SHIFT_KEY, String(dayShift)); } catch (e) { /* va bene così */ }
+    },
+    debugDays() { return test ? dayShift : 0; },
+    /* debug: la casetta con i due draghi anche se la draghina non è attiva */
+    debugTwo(on) { if (test) { setHome({ dueProva: !!on }); pickProfile(); } },
+    /* le introduzioni della prima partita (veglie guidate, aiuti) ci sono come per il bambino;
+       in debug l'adulto può spegnerle per giocare subito al livello scelto */
+    skipIntro() { return test && load().showIntro === false; },
     setShowIntro(on) { load().showIntro = !!on; save(); },
     stopTest() {
       try { localStorage.removeItem(MODE_KEY); } catch (e) { /* va bene così */ }
@@ -381,11 +403,14 @@
     },
     /* debug, per le novità: prepara la tana del cucciolo di debug per vedere subito una scena.
        'primo-pezzo': lira vecchia appesa e gemme per un pezzo dei sandali; 'traguardo': sandali a 4 pezzi e gemme per il quinto;
-       'prima-volta': tana vuota e gemme per la prima scena; 'copia': gemme e tana del profilo vero del cucciolo.
-       Restituisce le gemme del forziere dopo la preparazione, o -1 se non si può. */
+       'prima-volta': tana vuota e gemme per la prima scena; 'prossimo': gemme e tana del profilo vero del cucciolo,
+       con le gemme che mancano (se mancano) per vedere subito la sua prossima scena.
+       Le torce di oggi tornano accese, così la tana non dorme. Restituisce le gemme aggiunte, o -1 se non si può. */
     debugTana(kind) {
       if (!test || profile !== 'verde') return -1;
       const s = load(), now = new Date().toISOString();
+      let added = 0;
+      s.day = null;
       const C = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
       const cols = k => Array.from({ length: 10 }, (_, i) => C[(i + k) % 5]);
       const lira = { type: 0, round: 0, colors: cols(0), date: now };
@@ -400,16 +425,33 @@
       } else if (kind === 'prima-volta') {
         s.tana = { objects: [], current: null, seenDays: [], visits: [], prepUntil: Date.now() + PREP_MIN * 60000 };
         s.gems = TANA_MIN;
-      } else if (kind === 'copia') {
+      } else if (kind === 'prossimo') {
         let real = null;
         try { real = JSON.parse(localStorage.getItem(KEY)); } catch (e) { real = null; }
         if (!real || typeof real !== 'object') real = blank();
         s.gems = Number.isInteger(real.gems) ? real.gems : 0;
         s.tana = real.tana && typeof real.tana === 'object' ? JSON.parse(JSON.stringify(real.tana)) : {};
-        tanaOf(s).readyDate = null;
+        const t = tanaOf(s);
+        t.readyDate = null;
+        const need = t.firstSeen || !piecesOf(t) ? Math.max(0, TANA_MIN - chestOf(s)) : 0;
+        s.gems += need; added = need;
+        if (!t.firstSeen) t.prepUntil = Date.now() + PREP_MIN * 60000;   // la prima volta: già preparata
       } else return -1;
       save();
-      return chestOf(s);
+      return added;
+    },
+    /* area genitori: perché toccando il forziere adesso parte (o non parte) una scena */
+    tanaWhy() {
+      if (profile !== 'verde') return 'La tana per ora è solo del cucciolo.';
+      window.Store.tanaDaily();   // i pezzi pronti di oggi si contano come alla prima apertura della mappa
+      const s = load(), t = tanaOf(s), n = chestOf(s), lim = limitOf(s, profile);
+      if (lim > 0 && doneOf(s) >= lim) return 'Le partite di oggi sono finite: di notte la tana dorme, niente scene fino a domattina.';
+      const p = window.Store.tanaPending();
+      if (p) return `Toccando il forziere parte la scena ${p.kind === 'first' ? 'della prima volta' : p.kind === 'finale' ? 'del traguardo' : p.kind === 'short' ? 'breve' : 'normale'} (${p.count === 1 ? '1 pezzo' : '2 pezzi'}).`;
+      if (!t.firstSeen) return n >= TANA_MIN || piecesOf(t) ? 'Niente scena: la prima volta va preparata dall\'adulto, con "Prepara la prima volta nella tana".'
+        : `Niente scena: per la prima volta servono ${TANA_MIN} gemme nel forziere, ne mancano ${TANA_MIN - n}.`;
+      if (fits(n) < 1) return `Niente scena: nel forziere ci sono ${n} gemme, per un pezzo ne servono ${TANA_MIN} (ne mancano ${TANA_MIN - n}).`;
+      return 'Niente scena: i pezzi di oggi sono già stati fatti. Le gemme del forziere diventano pezzi domattina.';
     },
     /* ripristino del tesoro (gemme e tana) dal file di "Manda i dati".
        Restituisce null se il file non va bene, altrimenti un riassunto e la funzione per applicarlo. */

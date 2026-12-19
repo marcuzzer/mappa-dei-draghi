@@ -117,12 +117,13 @@
     return `<div class="${on ? 'testbox' : ''}"><h2${on ? ' style="margin-top:0"' : ''}>Modalità debug</h2>
       <div class="row"><label class="switch"><input type="checkbox" class="test-toggle" ${on ? 'checked' : ''}><span class="slider"></span></label>
       <strong>${on ? 'Attiva fino alle ' + until : 'Spenta'}</strong></div>
-      ${on ? `<p>Siete nel profilo di debug: gemme, partite, livelli e torce qui sono separati da quelli del bambino. Tutte le terre con un gioco sono aperte e, se non lo cambiate, non c'è limite di partite. Il livello di ogni gioco si sceglie qui sotto.</p>
-      <div class="row"><label><input type="checkbox" class="test-intro" ${Store.get().showIntro ? 'checked' : ''}> Mostra le introduzioni della prima partita</label></div>
-      <p class="muted" style="font-size:14px">Spento: si gioca subito al livello scelto. Acceso: come un bambino alla prima partita (nel drago le prime due veglie aspettano che il dito si stacchi e il cucciolo cammina sul posto; nel vulcano la prima gemma ha la leva già giusta e una mano mostra i gesti).</p>
-      <div class="row"><button class="test-reset">Ricomincia il debug da zero</button></div>
+      ${on ? `<p>State usando una copia dei profili veri, fatta quando avete acceso il debug: l'app funziona come per il bambino (stesse gemme, tana, livelli, torce e terre aperte), ma niente di quello che fate qui tocca i profili veri.</p>
+      <div class="row"><button class="primary test-day">Simula: domani mattina</button><button class="test-gems">+10 gemme</button><button class="test-reset">Ricopia dai profili veri</button></div>
+      <p class="muted" style="font-size:14px">Giorno simulato: <b>${new Date(Store.today()).toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit' })}</b>${Store.debugDays() ? ` (${Store.debugDays() === 1 ? 'un giorno' : Store.debugDays() + ' giorni'} dopo oggi)` : ' (oggi)'}. "Domani mattina" riaccende le torce e fa contare alla tana i pezzi pronti, come al risveglio. "+10 gemme" le aggiunge al profilo che state guardando. "Ricopia" butta via le prove e riparte dai profili veri.</p>
+      <div class="row"><label><input type="checkbox" class="test-intro" ${Store.get().showIntro !== false ? 'checked' : ''}> Mostra le introduzioni della prima partita</label></div>
+      <p class="muted" style="font-size:14px">Acceso: come per il bambino (nel drago le prime due veglie aspettano che il dito si stacchi e il cucciolo cammina sul posto; nel vulcano la prima gemma ha la leva già giusta e una mano mostra i gesti). Spento: si gioca subito al livello scelto.</p>
       <p class="muted" style="font-size:14px">Alle ${until} si spegne da sola, la prossima volta che si torna alla mappa. Spenta, ritrovate il profilo del bambino com'era.</p>`
-      : `<p class="muted">Per provare giochi e livelli senza toccare gemme, partite e livelli del bambino. Si apre un profilo a parte, con tutte le terre aperte e senza limite di partite. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
+      : `<p class="muted">Per provare l'app esattamente com'è per il bambino, senza toccare i suoi dati: si fa una copia dei profili veri e si gioca sulla copia. Ci sono i comandi per simulare il giorno dopo e aggiungere gemme. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
   }
 
   /* novità delle ultime versioni: i bottoni "Prova" accendono il debug (se è spento), preparano il profilo di debug e portano alla scena */
@@ -144,7 +145,8 @@
   function playersSection() {
     const test = Store.isTest(), two = Store.twoPlayers(), p = Store.profile();
     return `<h2>Giocatori</h2>
-      ${test ? '<p class="muted">In debug ci sono sempre tutti e due i profili, separati da quelli dei bambini.</p>'
+      ${test ? `<p class="muted">In debug la draghina c'è se è attiva nei profili veri (o dopo "Prova: Apri la casetta").</p>
+        <div class="row"><label><input type="checkbox" class="test-two" ${Store.twoPlayers() ? 'checked' : ''} ${Store.lillaOn() ? 'disabled' : ''}> Due giocatori in debug</label></div>`
         : `<div class="row"><label><input type="checkbox" class="lilla-on" ${Store.lillaOn() ? 'checked' : ''}> Attiva la draghina lilla (secondo giocatore)</label></div>`}
       <p class="muted" style="font-size:14px">Con la draghina attiva, aprendo l'app si vede la casetta: il papà drago in mezzo, il cucciolo verde a sinistra, la draghina a destra. Chi ha ancora partite oggi è sveglio: il bambino tocca il suo drago e si va alla mappa. Sulla mappa, la faccina in alto a sinistra riporta alla casetta senza spendere partite. Chi ha finito le partite di oggi dorme sotto l'ala del papà. Ognuno ha gemme, livelli, partite e torce suoi. Per la draghina il vulcano resta nella nebbia e la tana, per ora, è solo del cucciolo. Spegnendo la draghina i suoi dati restano salvati.</p>
       <p style="font-size:15px"><b>Chi gioca lo decide l'adulto, a voce, prima di dare l'iPad. Ognuno ha le sue torce: non si cedono e non si confrontano. Ognuno gioca col suo drago. La draghina gioca sempre con un adulto accanto.</b></p>
@@ -213,18 +215,15 @@
       ${say}
       ${building}
       <p>Gemme in tutto: <b>${Store.get().gems}</b>, nel forziere: <b>${chest}</b>, oggetti finiti: <b>${t.objects.length}</b></p>
+      <p class="say" style="background:#EEF5FF;border-color:#7FA8D8">${Store.tanaWhy()}</p>
       <p>Prima volta: <b>${first}</b>. Mattine viste: <b>${t.seenDays.length}</b> (dalla quarta la scena diventa breve, tranne il primo pezzo di un oggetto e il traguardo). Ultima scena: ${t.lastScene ? fmtDate(t.lastScene) : '-'}</p>
       ${prep}
       ${objs ? `<h2 style="font-size:17px">Gli oggetti (una storia da raccontare durante la visita)</h2><ul style="margin-left:20px">${objs}</ul>` : ''}
       <h2 style="font-size:17px">Visite alla tana</h2>
       <p class="muted" style="font-size:14px">Dopo la prima volta, toccando la casetta il bambino entra nella tana: gli oggetti appesi suonano la loro voce, l'oggetto sul banco suona le note dei pezzi già fatti. Oggi: ${vToday.length}, ultimi 7 giorni: ${visits.length}. Se le visite diventano lunghe e capitano sempre prima di giocare, annotatelo: è un dato utile per decidere se aprire la tana solo dopo la prima partita.</p>
       ${vRows ? `<table><thead><tr><th>Quando</th><th>Durata</th><th>Momento</th></tr></thead><tbody>${vRows}</tbody></table>` : ''}
-      ${test ? `<div class="row"><button class="tana-add">+10 gemme (debug)</button><button class="tana-four">Porta a 4 pezzi (debug)</button><button class="tana-redo">Rifai la prima volta (debug)</button><button class="tana-mornings">Segna 3 mattine viste (debug)</button></div>
-        <p class="muted" style="font-size:14px">"+10 gemme" ricalcola anche i pezzi pronti di oggi. "Porta a 4 pezzi" aggiunge le gemme e i pezzi che servono: il prossimo pezzo è il traguardo. Con 3 mattine segnate, la scena successiva è quella breve.</p>` : ''}`;
-  }
-
-  function openAllLands() {
-    Games.LANDS.filter(l => l.opensAfter && Games.forLand(l)).forEach(l => Store.setOpened(l.id, true));
+      ${test ? `<div class="row"><button class="tana-four">Porta a 4 pezzi (debug)</button><button class="tana-redo">Rifai la prima volta (debug)</button><button class="tana-mornings">Segna 3 mattine viste (debug)</button></div>
+        <p class="muted" style="font-size:14px">"Porta a 4 pezzi" aggiunge le gemme e i pezzi che servono: il prossimo pezzo è il traguardo. Con 3 mattine segnate, la scena successiva è quella breve.</p>` : ''}`;
   }
 
   /* il file dei dati va dove decide l'adulto: AirDrop, File, Mail. Se la condivisione non c'è, si scarica */
@@ -338,7 +337,6 @@
     container.querySelector('.test-toggle').addEventListener('change', e => {
       if (e.target.checked) {
         if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità debug non è disponibile.'); }
-        else openAllLands();
       } else Store.stopTest();
       rerender();
     });
@@ -346,25 +344,25 @@
     if (tIntro) tIntro.addEventListener('change', () => Store.setShowIntro(tIntro.checked));
     const tReset = container.querySelector('.test-reset');
     if (tReset) tReset.addEventListener('click', () => {
-      if (confirm('Ricominciare il debug da zero? Si cancellano solo i profili di debug (cucciolo e draghina), quelli veri non si toccano.')) {
-        const was = Store.profile();
-        ['verde', 'lilla'].forEach(q => { Store.setProfile(q); Store.resetAll(); if (q === 'verde') openAllLands(); });
-        Store.setProfile(was); rerender();
+      if (confirm('Ricopiare dai profili veri? Le prove fatte in debug si perdono, i profili veri non si toccano.')) {
+        Store.startTest(); rerender();
       }
     });
+    const tDay = container.querySelector('.test-day');
+    if (tDay) tDay.addEventListener('click', () => { Store.debugNextDay(); Store.tanaDebugRecount(); rerender(); });
+    const tGems = container.querySelector('.test-gems');
+    if (tGems) tGems.addEventListener('click', () => { Store.addGems(10); Store.tanaDebugRecount(); rerender(); });
+    const tTwo = container.querySelector('.test-two');
+    if (tTwo) tTwo.addEventListener('change', () => { Store.debugTwo(tTwo.checked); rerender(); });
     container.querySelector('.share').addEventListener('click', () => shareData());
     container.querySelectorAll('[data-try]').forEach(b => b.addEventListener('click', () => {
       const [i, j] = b.dataset.try.split('.').map(Number), t = Novita.LIST[i].try[j];
       if (!Store.isTest()) {
         if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità debug non è disponibile.'); return; }
-        openAllLands();
       }
       document.body.classList.add('test-mode');
-      if (t.tana) {
-        Store.setProfile('verde');
-        const chest = Store.debugTana(t.tana);
-        if (t.tana === 'copia' && chest < Store.tanaMin) alert(`Nel forziere del bambino ci sono ${chest} gemme: per un pezzo nuovo ne servono ${Store.tanaMin}. Vedete la mappa e la tana come sono adesso.`);
-      }
+      if (t.two) Store.debugTwo(true);
+      if (t.tana) { Store.setProfile('verde'); Store.debugTana(t.tana); }
       if (!goTo) { onClose(); return; }
       (t.go === 'home' ? goTo.home : goTo.map)();
     }));
@@ -372,8 +370,6 @@
     if (tPrep) tPrep.addEventListener('click', () => { Store.tanaPrepare(); onClose(); });
     const tFour = container.querySelector('.tana-four');
     if (tFour) tFour.addEventListener('click', () => { Store.tanaDebugFour(); render(container, onClose); });
-    const tAdd = container.querySelector('.tana-add');
-    if (tAdd) tAdd.addEventListener('click', () => { Store.addGems(10); Store.tanaDebugRecount(); render(container, onClose); });
     const tRedo = container.querySelector('.tana-redo');
     if (tRedo) tRedo.addEventListener('click', () => { Store.tanaDebugReset(); render(container, onClose); });
     const tMorn = container.querySelector('.tana-mornings');
@@ -403,7 +399,7 @@
     container.querySelector('.reset').addEventListener('click', () => {
       const msg = Store.isTest() ? 'Cancellare il profilo di debug? Quello del bambino non si tocca.'
         : 'Attenzione: si cancellano partite, livelli e terre aperte del bambino, e non si possono recuperare. Gemme e tana restano, come il limite di partite e la versione scelta. Per provare i giochi usate invece la modalità debug. Cancellare?';
-      if (confirm(msg)) { Store.resetAll(!Store.isTest()); if (Store.isTest()) openAllLands(); render(container, onClose); }
+      if (confirm(msg)) { Store.resetAll(!Store.isTest()); render(container, onClose); }
     });
   }
 
