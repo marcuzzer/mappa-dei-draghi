@@ -118,8 +118,8 @@
         <path d="M-30,2 q-14,6 -6,-10" fill="none" stroke="#4C9A48" stroke-width="6" stroke-linecap="round"/></g>` }
   ];
 
-  function gemPoly(s, color) {
-    return `<polygon points="0,${-s} ${f1(s * 0.85)},${f1(-s * 0.25)} ${f1(s * 0.55)},${s} ${f1(-s * 0.55)},${s} ${f1(-s * 0.85)},${f1(-s * 0.25)}" fill="${color}" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`;
+  function gemPoly(s, color, sw) {
+    return `<polygon points="0,${-s} ${f1(s * 0.85)},${f1(-s * 0.25)} ${f1(s * 0.55)},${s} ${f1(-s * 0.55)},${s} ${f1(-s * 0.85)},${f1(-s * 0.25)}" fill="${color}" stroke="#fff" stroke-width="${sw || 3}" stroke-linejoin="round"/>`;
   }
 
   /* un oggetto: argento sotto, oro sopra (si scopre dal basso), castoni con le gemme */
@@ -167,7 +167,9 @@
 #tana-root { position:absolute; inset:0; background:#E8D6AE; }
 #tana-root .corner { top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); width: 80px; height: 80px; }
 #tana-root .corner.hide { display:none; }
-#tana-root .wallObj { cursor:pointer; }
+#tana-root .wallObj, #tana-root .sagoma { cursor:pointer; }
+.ghosts { opacity:.55; }
+.ghosts * { fill:none; stroke:#A8A2BA; stroke-width:3px; }
 `;
 
   const S = {
@@ -184,49 +186,174 @@
     hop() { Sound.tone('triangle', 500, 760, 0.12, 0.1); }
   };
 
-  /* ---------------- scaletta delle scene ---------------- */
-  /* tempi in secondi dall'ingresso nella tana (il volo sulla mappa è già avvenuto) */
+  /* ---------------- oggetti a pezzi (dal 18/12/2026) ----------------
+     Ogni oggetto ha 5 pezzi; ogni pezzo ha 10 mini-castoni. Le gemme entrano prima nello stampo
+     (i 10 castoni grandi di sempre), poi rimpiccioliscono e vanno nel pezzo. */
+  const GHOST = '#A8A2BA';
+  // mezza larghezza della sagoma comune a quell'altezza (per i pezzi a fasce)
+  const HW = [[-180, 38], [-150, 55], [-118, 78], [-62, 104], [0, 112], [62, 100], [120, 70], [150, 52], [180, 32]];
+  function hwAt(y) {
+    for (let i = 1; i < HW.length; i++) if (y <= HW[i][0]) {
+      const [y0, w0] = HW[i - 1], [y1, w1] = HW[i];
+      return w0 + (w1 - w0) * (y - y0) / (y1 - y0);
+    }
+    return 32;
+  }
+  // fasce dal basso verso l'alto
+  const BANDS = [[100, 182], [34, 100], [-34, 34], [-100, -34], [-182, -100]];
+  const sym = L => L.concat(L.map(([x, y]) => [-x, y]));
+  function bandMinis(inner) {
+    return BANDS.map(([a, b]) => {
+      const yc = (a + b) / 2;
+      return sym([22, 11, 0, -11, -22].map((dy, i) => [-Math.round(hwAt(yc + dy) * (i % 2 ? inner : 0.9)), Math.round(yc + dy)]));
+    });
+  }
+  const LIRA_ARM = [[-30, 142], [-70, 120], [-100, 62], [-112, 0], [-104, -62], [-78, -118], [-60, -148]];
+  const LIRA_ARM_MINI = [[-48, 132], [-70, 120], [-86, 92], [-100, 62], [-108, 30], [-112, 0], [-110, -30], [-104, -62], [-92, -90], [-78, -118]];
+  const SOLE_MINI = (() => {
+    const out = [], r = 4 * Math.PI / 180;
+    for (let k = 0; k < 10; k++) {
+      const a = k * Math.PI / 5, x = 30 * Math.cos(a), y = 128 * Math.sin(a);
+      out.push([Math.round(-84 + x * Math.cos(r) - y * Math.sin(r)), Math.round(x * Math.sin(r) + y * Math.cos(r))]);
+    }
+    return out;
+  })();
+  const WING_MINI = [[-145, 93], [-166, 83], [-184, 92], [-187, 110], [-162, 114], [-145, 143], [-166, 149], [-180, 157], [-162, 163], [-142, 156]];
+  const WING = 'M-128,96 C-178,74 -184,118 -152,128 C-182,136 -170,164 -126,140 Z';
+  const BIGWING = s => `scale(${s},1) translate(-128,118) scale(1.4) translate(128,-118)`;
+
+  /* geometria dei pezzi: parts(m, dk, ghost, id) dà i 5 pezzi; minis le posizioni dei 10 castoni di ogni pezzo */
+  const GEO = {
+    0: {   // lira: base, braccio sinistro, braccio destro, traversa, corde
+      parts: (m, dk, g) => [
+        `<ellipse cx="0" cy="142" rx="76" ry="22" fill="${m}" stroke="${dk}" stroke-width="4"/>`,
+        `<path d="${curve(LIRA_ARM)}" fill="none" stroke="${m}" stroke-width="26" stroke-linecap="round"/>`,
+        `<path d="${curve(mir(LIRA_ARM))}" fill="none" stroke="${m}" stroke-width="26" stroke-linecap="round"/>`,
+        `<rect x="-86" y="-162" width="172" height="20" rx="10" fill="${m}" stroke="${dk}" stroke-width="3"/>`,
+        `<g stroke="${g ? m : '#FFF7E0'}" stroke-width="3">${[-32, -16, 0, 16, 32].map(x => `<line x1="${x}" y1="-142" x2="${x}" y2="128"/>`).join('')}</g>`],
+      minis: [
+        sym([-7, -21, -35, -49, -63].map(x => [x, 142])),
+        LIRA_ARM_MINI,
+        LIRA_ARM_MINI.map(([x, y]) => [-x, y]),
+        sym([-8, -24, -40, -56, -72].map(x => [x, -152])),
+        [-32, -16, 0, 16, 32].map(x => [x, -132]).concat([-32, -16, 0, 16, 32].map(x => [x, 122]))]
+    },
+    1: {   // sandali: suola sinistra, suola destra, lacci, ala sinistra, ala destra
+      parts: (m, dk, g) => {
+        const sole = s => `<g transform="scale(${s},1)"><ellipse cx="-84" cy="0" rx="46" ry="152" fill="${m}" stroke="${dk}" stroke-width="4" transform="rotate(4 -84 0)"/></g>`;
+        const wing = s => `<path transform="${BIGWING(s)}" d="${WING}" fill="${g ? m : '#FFF7E0'}" stroke="${g ? m : '#D8CFE6'}" stroke-width="2"/>`;
+        return [sole(1), sole(-1),
+          [1, -1].map(s => `<path transform="scale(${s},1)" d="M-124,-52 Q-84,-30 -46,-52 M-128,48 Q-86,70 -44,48" fill="none" stroke="${dk}" stroke-width="9" stroke-linecap="round"/>`).join(''),
+          `<g class="wingL">${wing(1)}</g>`, `<g class="wingR">${wing(-1)}</g>`];
+      },
+      minis: [
+        SOLE_MINI,
+        SOLE_MINI.map(([x, y]) => [-x, y]),
+        sym([[-112, -44], [-84, -40], [-56, -44], [-100, 56], [-68, 56]]),
+        WING_MINI,
+        WING_MINI.map(([x, y]) => [-x, y])]
+    }
+  };
+  // gli altri oggetti, per ora: 5 fasce orizzontali dal basso; i dettagli (extra) arrivano con l'ultimo pezzo
+  function geo(type) {
+    if (GEO[type]) return GEO[type];
+    const def = OBJECTS[type];
+    GEO[type] = {
+      banded: true,
+      parts: (m, dk, g, id) => BANDS.map((_, j) => `<g clip-path="url(#${id}b${j})">${def.base(m, dk)}</g>` + (j === 4 ? `<g${g ? ' opacity=".6"' : ''}>${def.extra}</g>` : '')),
+      minis: bandMinis(type === 2 ? 0.8 : 0.6)
+    };
+    return GEO[type];
+  }
+
+  /* un oggetto a pezzi: o = {type, round, pieces: [10 colori per pezzo]}.
+     opts.made: quanti pezzi sono fatti (gli altri sono sagoma vuota); opts.gold: 0..1 */
+  function objectSVG2(o, opts) {
+    opts = opts || {};
+    const G = geo(o.type), [gm, gd] = METALS[o.round % METALS.length];
+    const id = 'p' + (++uid);
+    const made = opts.made === undefined ? o.pieces.length : opts.made;
+    const gold = opts.gold === undefined ? (made >= 5 ? 1 : 0) : opts.gold;
+    const defs = `<clipPath id="${id}g"><rect class="goldClip" x="-260" y="${f1(190 - gold * 380)}" width="520" height="400"/></clipPath>` +
+      (G.banded ? BANDS.map(([a, b], j) => `<clipPath id="${id}b${j}"><rect x="-260" y="${a}" width="520" height="${b - a}"/></clipPath>`).join('') : '');
+    const ghost = G.parts(GHOST, GHOST, true, id), sil = G.parts(SILVER, SILVER_DK, false, id), gol = G.parts(gm, gd, false, id);
+    let gh = '', sv = '', gl = '', mins = '';
+    for (let j = 0; j < 5; j++) {
+      const on = j < made;
+      gh += `<g class="ghost" data-j="${j}" style="${on ? 'display:none' : ''}">${ghost[j]}</g>`;
+      sv += `<g class="pc" data-j="${j}" style="${on ? '' : 'display:none'}">${sil[j]}</g>`;
+      gl += `<g class="pc" data-j="${j}" style="${on ? '' : 'display:none'}">${gol[j]}</g>`;
+      G.minis[j].forEach(([x, y], i) => {
+        const c = o.pieces[j] ? o.pieces[j][i] : '#FFFFFF';
+        mins += `<g class="mini" data-j="${j}" data-i="${i}" transform="translate(${x},${y})" style="${on ? '' : 'display:none'}">
+          <circle r="8" class="ring" fill="${gold > 0.5 ? gd : SILVER_DK}"/><g class="gemIn">${gemPoly(6.5, c, 1.5)}</g></g>`;
+      });
+    }
+    return `<g class="obj2"><defs>${defs}</defs>
+      <g class="ghosts">${gh}</g>
+      <g class="silver">${sv}</g>
+      <g class="gold" clip-path="url(#${id}g)">${gl}</g>
+      <g class="minis">${mins}</g></g>`;
+  }
+  // un oggetto della parete, vecchio (10 gemme) o a pezzi
+  const asPieces = o => ({ type: o.type, round: o.round, pieces: o.pieces.map(p => p.colors || p) });
+  const anySVG = (o, opts) => (o.v === 2 ? objectSVG2(asPieces(o), opts) : objectSVG(o, opts || {}));
+
+  /* ---------------- scaletta delle scene ----------------
+     tempi in secondi dall'ingresso nella tana (il volo sulla mappa è già avvenuto).
+     segs: un elemento per pezzo nuovo: fills = gemme nello stampo, sets = gemme nel pezzo, clac = pezzo fatto */
   function plan(kind, made) {
-    const P = { breaths: [], objs: [], end: 0, land: [0, 0.4] };
+    const n = made.colors.length;
+    const P = { breaths: [], segs: [], land: [0, 0.4], appear: null, phrase: -1, beat: 0.28, end: 0,
+      lookDad: null, hop: null, gold: null, chord: -1, voice: -1, hang: null, next: null };
+    const seq = (a, step) => Array.from({ length: 10 }, (_, i) => a + i * step);
     if (kind === 'first') {
-      // 4,0 s sulla mappa + 13,2 s qui = 17,2 s
+      // 4,0 s sulla mappa + 13,6 s qui
       P.land = [0, 1.2];
-      P.breaths = [[0, 1.2, 3.2], [3.2, 4.4, 6.4], [6.4, 7.6, 9.6], [9.6, 10.8, 13.2]];
-      const fills = [];
-      for (let j = 0; j < 5; j++) fills.push(4.5 + j * 0.38);
-      for (let j = 0; j < 5; j++) fills.push(7.7 + j * 0.38);
-      P.objs = [{ o: made[0], fills, gold: [9.6, 11.6], chord: 9.8, appear: -1, hang: [11.8, 13.2], notes: true }];
-      P.lookDad = [1.2, 3.2];
-      P.end = 13.3;
-    } else if (kind === 'normal') {
-      P.land = [0, 0.4];
-      if (made.length === 1) {
-        // 1,4 s sulla mappa + 5,6 s qui = 7 s
-        P.breaths = [[0, 1.0, 3.0], [3.0, 4.2, 5.6]];
-        P.objs = [{ o: made[0], fills: Array.from({ length: 10 }, (_, j) => 1.1 + j * 0.18), gold: [3.0, 3.5], chord: 3.5, appear: -1, hang: [4.2, 5.4], notes: true }];
-        P.end = 5.6;
-      } else {
-        // 1,4 s + 6,5 s = 7,9 s
-        P.breaths = [[0, 0.8, 2.6], [2.6, 3.6, 5.4], [5.4, 5.9, 6.3]];
-        P.objs = [
-          { o: made[0], fills: Array.from({ length: 10 }, (_, j) => 0.85 + j * 0.17), gold: [2.6, 3.0], chord: -1, appear: -1, hang: [3.0, 3.8], notes: true },
-          { o: made[1], fills: Array.from({ length: 10 }, (_, j) => 3.65 + j * 0.17), gold: [-1, -1], chord: 5.4, appear: 3.0, hang: [5.5, 6.2], notes: true }];
-        P.end = 6.3;
-      }
-    } else {
-      // scena breve: oggetto già d'oro, le gemme entrano veloci, poi si appende
+      P.appear = [1.2, 2.6];
+      P.breaths = [[0, 1.2, 3.2], [3.2, 4.4, 6.4], [6.4, 7.6, 9.6], [9.6, 10.8, 12.6]];
+      P.segs = [{ fills: seq(4.5, 0.38).map((v, i) => (i < 5 ? v : 7.7 + (i - 5) * 0.38)), sets: seq(10.8, 0.06), clac: 11.5 }];
+      P.lookDad = [11.9, 13.0];
+      P.hop = [12.3, 13.1];
+      P.end = 13.6;
+    } else if (kind === 'finale') {
+      P.breaths = [[0, 1.0, 3.0], [3.0, 4.2, 5.0], [6.0, 7.0, 9.0]];
+      P.segs = [{ fills: seq(1.1, 0.18), sets: seq(4.2, 0.06), clac: 4.9 }];
+      P.lookDad = [5.0, 6.0];
+      P.gold = [7.0, 9.0];
+      P.chord = 9.0;
+      P.voice = 9.2;
+      P.hop = [9.2, 10.6];
+      P.hang = [12.4, 13.8];
+      P.next = [13.8, 14.6];
+      P.end = 15.0;
+    } else if (kind === 'short') {
       P.land = [0, 0.2];
-      if (made.length === 1) {
-        P.breaths = [[0, 0.2, 1.2]];
-        P.objs = [{ o: made[0], fills: Array.from({ length: 10 }, (_, j) => 0.25 + j * 0.07), gold: [-1, -1], chord: -1, phrase: 1.0, appear: -1, hang: [1.0, 1.8], notes: false }];
-        P.end = 1.8;
-      } else {
-        P.breaths = [[0, 0.2, 1.4]];
-        P.objs = [
-          { o: made[0], fills: Array.from({ length: 10 }, (_, j) => 0.2 + j * 0.05), gold: [-1, -1], chord: -1, phrase: -1, appear: -1, hang: [0.7, 1.3], notes: false },
-          { o: made[1], fills: Array.from({ length: 10 }, (_, j) => 0.78 + j * 0.05), gold: [-1, -1], chord: -1, phrase: 1.3, appear: 0.7, hang: [1.4, 2.1], notes: false }];
-        P.end = 2.2;
+      for (let k = 0; k < n; k++) {
+        const o = k * 1.5;
+        P.breaths.push([o, o + 0.2, o + 1.3]);
+        P.segs.push({ fills: seq(o + 0.25, 0.07), sets: seq(o + 0.98, 0.04), clac: o + 1.42 });
       }
+      P.phrase = P.segs[n - 1].clac + 0.25;
+      P.beat = 0.2;
+      P.end = P.phrase + made.to * P.beat + 0.4;
+    } else {
+      // scena normale: con il primo giorno della regola nuova, prima compare la sagoma
+      const d = made.intro ? 1.2 : 0;
+      if (made.intro) { P.appear = [0.1, 1.1]; P.breaths.push([0, 0.9, 1.2]); }
+      if (n === 1) {
+        P.breaths.push([d, d + 1.0, d + 3.0], [d + 3.0, d + 4.2, d + 6.0]);
+        P.segs = [{ fills: seq(d + 1.1, 0.18), sets: seq(d + 4.2, 0.06), clac: d + 4.9 }];
+        P.phrase = d + 5.3;
+      } else {
+        for (let k = 0; k < n; k++) {
+          const o = d + k * 3.4;
+          P.breaths.push([o, o + 0.8, o + 2.4], [o + 2.4, o + 2.8, o + 3.4]);
+          P.segs.push({ fills: seq(o + 0.85, 0.15), sets: seq(o + 2.8, 0.05), clac: o + 3.35 });
+        }
+        P.phrase = d + n * 3.4 + 0.1;
+      }
+      P.end = P.phrase + made.to * P.beat + 0.5;
     }
     return P;
   }
@@ -240,11 +367,11 @@
       const st = document.createElement('style'); st.id = 'css-tana'; st.textContent = CSS; document.head.appendChild(st);
     }
     const t = Store.tana();
-    const made = opts.made || [];
+    const made = opts.made && opts.made.colors ? opts.made : null;
     state = {
-      mode: opts.mode === 'scene' && made.length ? 'scene' : 'visit',
+      mode: opts.mode === 'scene' && made ? 'scene' : 'visit',
       kind: opts.kind, made, replay: !!opts.replay,
-      before: Math.max(0, t.objects.length - made.length),   // gli oggetti nuovi sono già salvati
+      before: Math.max(0, t.objects.length - (made && made.finale ? 1 : 0)),   // l'oggetto finito è già salvato
       t: 0, speed: 1, last: 0, fired: {}, busy: false,
       tapAt: opts.tapAt || performance.now(), visitStart: Date.now(),
       beforePlay: Store.playedToday() === 0, ended: false
@@ -266,7 +393,7 @@
     root.querySelector('.corner').addEventListener('click', leave);
     svg.addEventListener('pointerdown', onDown);
     if (state.mode === 'scene') buildScene();
-    else drawWall(t.objects, t.objects.length, t.objects.length);
+    else { drawWall(t.objects, t.objects.length, t.objects.length); drawSagoma(); }
     state.last = performance.now();
     raf = requestAnimationFrame(loop);
   }
@@ -338,39 +465,51 @@
       <rect class="irisCover" width="1200" height="800" fill="#2B2440" mask="url(#irisMask)"/>`;
   }
 
+
   /* gli oggetti appesi alla parete (prima della scena: quelli già fatti) */
   function drawWall(objects, count, total) {
     const w = state.els.wall;
     w.innerHTML = objects.slice(0, count).map((o, i) => {
       const p = hookPos(i, total);
       return `<g class="wallObj" data-i="${i}" transform="translate(${f1(p.x)},${f1(p.y)}) scale(${p.s})">
+        <rect x="-170" y="-200" width="340" height="390" fill="transparent"/>
         <line x1="0" y1="-210" x2="0" y2="-176" stroke="#7A5434" stroke-width="${f1(3 / p.s)}"/>
         <circle cx="0" cy="-214" r="${f1(7 / p.s)}" fill="#7A5434"/>
-        ${objectSVG(o, {})}</g>`;
+        ${anySVG(o)}</g>`;
     }).join('');
   }
 
+  /* l'oggetto in costruzione, sempre sul banco (in visita) */
+  function drawSagoma() {
+    const cur = Store.tana().current;
+    state.els.stage.innerHTML = cur ? `<g class="sagoma" transform="translate(${STAGE.x},${STAGE.y})"><rect x="-150" y="-190" width="300" height="370" fill="transparent"/>${objectSVG2(asPieces(cur), {})}</g>` : '';
+  }
+
   function buildScene() {
-    const P = state.plan, all = Store.tana().objects;
-    const total = state.before + state.made.length;
+    const P = state.plan, M = state.made, all = Store.tana().objects;
     state.totalBefore = state.before;
-    state.totalAfter = total;
+    state.totalAfter = all.length;
     drawWall(all, state.before, state.before);   // si stringono durante il primo inspiro
-    // gemme nella ciotola (arrivano dalla porta)
     const E = state.els;
+    // gemme nella ciotola (arrivano dalla porta)
     let bowl = '';
-    state.made.forEach((o, k) => o.colors.forEach((c, i) => {
+    M.colors.forEach((cols, k) => cols.forEach((c, i) => {
       const n = k * 10 + i, row = Math.floor(n / 5) % 2, col = n % 5;
       const bx = BOWL.x - 40 + col * 20 + (k ? 6 : 0), by = BOWL.y - 12 - row * 14 - k * 4;
       bowl += `<g class="bg" data-k="${k}" data-i="${i}" data-bx="${bx}" data-by="${by}" transform="translate(${DOOR.x},${DOOR.y})">${gemPoly(9, c)}</g>`;
     }));
     E.bowl.innerHTML = bowl;
     state.bowlGems = [...E.bowl.querySelectorAll('.bg')];
-    // oggetti sul banco
-    E.stage.innerHTML = P.objs.map((po, k) =>
-      `<g class="stagePiece" data-k="${k}" transform="translate(${STAGE.x},${STAGE.y})" style="${po.appear >= 0 ? 'display:none' : ''}">
-        ${objectSVG(po.o, { filled: 0, gold: po.gold[0] < 0 ? 1 : 0 })}</g>`).join('');
-    state.pieces = [...E.stage.querySelectorAll('.stagePiece')];
+    // sul banco: l'oggetto in costruzione con i pezzi già fatti, e lo stampo dei 10 castoni grandi
+    let mold = '';
+    for (let i = 0; i < 10; i++) { const [x, y] = slot(i); mold += `<circle cx="${x}" cy="${y}" r="18" fill="${SILVER_DK}"/>`; }
+    E.stage.innerHTML = `<g class="stagePiece" transform="translate(${STAGE.x},${STAGE.y})" style="${P.appear ? 'opacity:0' : ''}">
+        ${objectSVG2(M.obj, { made: M.from, gold: 0 })}</g>
+      <g class="mold" transform="translate(${STAGE.x},${STAGE.y})" opacity="0">${mold}</g>
+      <g class="nextPiece" transform="translate(${STAGE.x},${STAGE.y})" style="display:none">${M.next ? objectSVG2(M.next, { made: 0 }) : ''}</g>`;
+    state.piece = E.stage.querySelector('.stagePiece');
+    state.mold = E.stage.querySelector('.mold');
+    state.nextPiece = E.stage.querySelector('.nextPiece');
   }
 
   /* ---------------- animazione ---------------- */
@@ -408,8 +547,10 @@
 
   function once(key, fn) { if (!state.fired[key]) { state.fired[key] = true; fn(); } }
 
+
   function updateScene(t) {
-    const P = state.plan, E = state.els;
+    const P = state.plan, E = state.els, M = state.made, G = geo(M.obj.type);
+    const notes = OBJECTS[M.obj.type].notes;
     // suoni del respiro
     P.breaths.forEach(([a, b, c], i) => {
       if (t >= a) once('in' + i, () => S.inhale(Math.max(0.3, (b - a) / state.speed)));
@@ -429,80 +570,121 @@
       });
       if (k >= 1) state.wallDone = true;
     }
-    // gemme: dalla porta alla ciotola
+    // la sagoma compare (prima volta e primo giorno della regola nuova)
+    if (P.appear) {
+      const ak = win(t, P.appear[0], P.appear[1]);
+      state.piece.style.opacity = f1(ak);
+      if (ak > 0) once('appear', () => S.pop());
+    }
+    // lo stampo: compare con le prime gemme, sparisce dopo l'ultimo pezzo
+    const firstFill = P.segs[0].fills[0], lastSet = P.segs[P.segs.length - 1].sets[9];
+    state.mold.setAttribute('opacity', f1(0.55 * Math.min(win(t, firstFill - 0.6, firstFill - 0.2), 1 - win(t, lastSet, lastSet + 0.4))));
+    // gemme: porta → ciotola → stampo → pezzo
     state.bowlGems.forEach((g, n) => {
-      const k = +g.dataset.k, i = +g.dataset.i, po = P.objs[k];
-      const ft = po.fills[i], flyDur = Math.min(0.32, (po.fills[1] - po.fills[0]) * 1.6);
+      const k = +g.dataset.k, i = +g.dataset.i, sg = P.segs[k], j = M.from + k;
+      const ft = sg.fills[i], st = sg.sets[i];
+      const flyDur = Math.min(0.32, (sg.fills[1] - sg.fills[0]) * 1.6);
       const bx = +g.dataset.bx, by = +g.dataset.by;
       const la = P.land[0] + (n / state.bowlGems.length) * (P.land[1] - P.land[0]) * 0.5;
       const lk = ease(win(t, la, la + (P.land[1] - P.land[0]) * 0.5));
-      let x = lerp(DOOR.x, bx, lk), y = lerp(DOOR.y, by, lk) - Math.sin(lk * Math.PI) * 120;
-      if (lk > 0 && lk < 1 && i === 0 && k === 0) once('swoosh', () => Sound.noise(0.5, 'bandpass', 2200, 1, 0.05, 0.15));
-      // dalla ciotola al castone
+      let x = lerp(DOOR.x, bx, lk), y = lerp(DOOR.y, by, lk) - Math.sin(lk * Math.PI) * 120, sc = 1;
+      if (lk > 0 && lk < 1 && n === 0) once('swoosh', () => Sound.noise(0.5, 'bandpass', 2200, 1, 0.05, 0.15));
+      const [sx, sy] = slot(i);
       const fk = ease(win(t, ft - flyDur, ft));
-      if (fk > 0) {
-        const [sx, sy] = slot(i);
-        const tx = STAGE.x + sx, ty = STAGE.y + sy;
-        x = lerp(bx, tx, fk); y = lerp(by, ty, fk) - Math.sin(fk * Math.PI) * 60;
+      if (fk > 0) { x = lerp(bx, STAGE.x + sx, fk); y = lerp(by, STAGE.y + sy, fk) - Math.sin(fk * Math.PI) * 60; sc = lerp(1, 1.35, fk); }
+      if (t >= ft) once('fill' + n, () => { S.tic(); state.armUntil = t + 0.25; });
+      const setDur = Math.max(0.15, Math.min(0.3, (sg.sets[1] - sg.sets[0]) * 4));
+      const sk = ease(win(t, st - setDur, st));
+      if (sk > 0) {
+        const [mx, my] = G.minis[j][i];
+        x = lerp(STAGE.x + sx, STAGE.x + mx, sk); y = lerp(STAGE.y + sy, STAGE.y + my, sk); sc = lerp(1.35, 0.56, sk);
       }
-      g.style.display = t >= ft ? 'none' : '';
-      g.setAttribute('transform', `translate(${f1(x)},${f1(y)})`);
-      if (t >= ft) once('fill' + k + '-' + i, () => {
-        const sl = state.pieces[k].querySelector(`.slot[data-i="${i}"]`);
-        sl.style.display = '';
-        try { sl.querySelector('.gemIn').animate([{ transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' }); } catch (e) { /* va bene così */ }
-        if (po.notes) S.clic(OBJECTS[po.o.type].notes[i % 5]); else S.softClic();
-        // il cucciolo allunga la zampa a ogni gemma
-        state.armUntil = t + 0.25;
+      g.style.display = t >= st ? 'none' : '';
+      g.setAttribute('transform', `translate(${f1(x)},${f1(y)}) scale(${sc.toFixed(2)})`);
+      if (t >= st) once('set' + n, () => {
+        const mi = state.piece.querySelector(`.mini[data-j="${j}"][data-i="${i}"]`);
+        if (mi) mi.style.display = '';
       });
+    });
+    // il pezzo è fatto: da sagoma vuota ad argento pieno, con la sua nota
+    P.segs.forEach((sg, k) => {
+      if (t < sg.clac) return;
+      once('clac' + k, () => {
+        const j = M.from + k;
+        state.piece.querySelectorAll(`.pc[data-j="${j}"]`).forEach(e => { e.style.display = ''; });
+        const gh = state.piece.querySelector(`.ghost[data-j="${j}"]`); if (gh) gh.style.display = 'none';
+        try { state.piece.querySelector(`.silver .pc[data-j="${j}"]`).animate([{ opacity: 0.3 }, { opacity: 1 }], { duration: 260 }); } catch (e) { /* va bene così */ }
+        S.softClic();
+        Sound.tone('triangle', notes[j], notes[j], 0.7, 0.24);
+        state.armUntil = t + 0.3;
+      });
+    });
+    // tutte le note fatte finora
+    if (P.phrase >= 0 && t >= P.phrase) once('phrase', () => {
+      for (let j = 0; j < M.to; j++) {
+        Sound.tone('triangle', notes[j], notes[j], P.beat + 0.15, 0.16, j * P.beat);
+        later(() => glowPiece(state.piece, j), j * P.beat * 1000);
+      }
     });
     // zampa del cucciolo
     E.cubArm.setAttribute('transform', `rotate(${t < (state.armUntil || 0) ? -18 : 0} 16 -40)`);
-    // il cucciolo guarda il papà (si sporge un poco) mentre aspetta il primo respiro
+    // il papà guarda il cucciolo (il cucciolo si sporge un poco)
     const look = P.lookDad && t >= P.lookDad[0] && t < P.lookDad[1] ? Math.sin(win(t, P.lookDad[0], P.lookDad[1]) * Math.PI) : 0;
-    // oggetti: compaiono, diventano d'oro, vanno al gancio
-    P.objs.forEach((po, k) => {
-      const piece = state.pieces[k];
-      if (po.appear >= 0 && t >= po.appear) {
-        once('appear' + k, () => { piece.style.display = ''; S.pop(); });
-        const ak = ease(win(t, po.appear, po.appear + 0.5));
-        piece.setAttribute('transform', `translate(${f1(lerp(STAGE.x + 260, STAGE.x, ak))},${STAGE.y}) scale(${f1(lerp(0.4, 1, ak) * 100) / 100})`);
+    if (P.lookDad) E.dadHead.querySelector('g').setAttribute('transform', `scale(-0.95,0.95) rotate(${f1(-6 * look)})`);
+    // traguardo: onda d'oro, accordo, voce intera due volte, al gancio, poi la sagoma del prossimo
+    if (P.gold) {
+      const gk = win(t, P.gold[0], P.gold[1]);
+      state.piece.querySelector('.goldClip').setAttribute('y', f1(190 - gk * 380));
+      if (gk > 0.5) once('rings', () => state.piece.querySelectorAll('.ring').forEach(r => r.setAttribute('fill', METALS[M.obj.round % METALS.length][1])));
+    }
+    if (P.chord >= 0 && t >= P.chord) once('chord', () => S.chord(notes));
+    if (P.voice >= 0 && t >= P.voice) once('voice', () => {
+      for (let j = 0; j < 10; j++) {
+        Sound.tone('triangle', notes[j % 5], notes[j % 5], 0.42, 0.18, j * 0.3);
+        later(() => glowPiece(state.piece, j % 5), j * 300);
       }
-      if (po.gold[0] >= 0) {
-        const gk = win(t, po.gold[0], po.gold[1]);
-        piece.querySelector('.goldClip').setAttribute('y', f1(190 - gk * 380));
-        if (gk > 0.5) piece.querySelectorAll('.ring').forEach(r => r.setAttribute('fill', METALS[po.o.round % METALS.length][1]));
-        // le corde (o l'oggetto) vibrano mentre diventa d'oro
-        const ex = piece.querySelector('.extra');
-        ex.setAttribute('transform', gk > 0 && gk < 1 ? `translate(${f1(Math.sin(t * 60) * 1.5)},0)` : '');
-      }
-      if (po.chord >= 0 && t >= po.chord) once('chord' + k, () => { S.chord(OBJECTS[po.o.type].notes); later(() => S.mmm(), 300); });
-      if (po.phrase >= 0 && t >= po.phrase) once('phrase' + k, () => S.phrase(OBJECTS[po.o.type].notes, 0.1));
-      const hk = ease(win(t, po.hang[0], po.hang[1]));
-      if (hk > 0) {
-        const p = hookPos(state.before + k, state.totalAfter);
-        const x = lerp(STAGE.x, p.x, hk), y = lerp(STAGE.y, p.y, hk) - Math.sin(hk * Math.PI) * 80, s = lerp(1, p.s, hk);
-        piece.setAttribute('transform', `translate(${f1(x)},${f1(y)}) scale(${s.toFixed(3)})`);
-      }
-      if (t >= po.hang[1]) once('hung' + k, () => S.tup());
     });
-    // il cucciolo alza le zampe quando appende
-    const hangAny = P.objs.some(po => t >= po.hang[0] && t < po.hang[1]);
-    E.cub.setAttribute('transform', `translate(${f1(look * -10)},${f1(hangAny ? -Math.abs(Math.sin(t * 8)) * 14 : 0)})`);
+    if (P.hang) {
+      const hk = ease(win(t, P.hang[0], P.hang[1]));
+      if (hk > 0) {
+        const p = hookPos(state.totalAfter - 1, state.totalAfter);
+        const x = lerp(STAGE.x, p.x, hk), y = lerp(STAGE.y, p.y, hk) - Math.sin(hk * Math.PI) * 80, s = lerp(1, p.s, hk);
+        state.piece.setAttribute('transform', `translate(${f1(x)},${f1(y)}) scale(${s.toFixed(3)})`);
+      }
+      if (t >= P.hang[1]) once('hung', () => S.tup());
+    }
+    if (P.next && t >= P.next[0]) {
+      once('next', () => { state.nextPiece.style.display = ''; S.mmm(); });
+      state.nextPiece.style.opacity = f1(win(t, P.next[0], P.next[1]));
+    }
+    // il cucciolo saltella (prima volta e traguardo) e alza le zampe quando appende
+    const hopping = (P.hop && t >= P.hop[0] && t < P.hop[1]) || (P.hang && t >= P.hang[0] && t < P.hang[1]);
+    E.cub.setAttribute('transform', `translate(${f1(look * -10)},${f1(hopping ? -Math.abs(Math.sin(t * 8)) * 14 : 0)})`);
+    if (P.hop && t >= P.hop[0]) once('hopS', () => S.hop());
     if (t >= P.end) endScene();
   }
 
+  // i castoni di un pezzo brillano (quando suona la sua nota)
+  function glowPiece(obj, j) {
+    if (!obj) return;
+    obj.querySelectorAll(`.mini[data-j="${j}"] .gemIn`).forEach(g => {
+      try { g.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: 260 }); } catch (e) { /* va bene così */ }
+    });
+  }
   const timers = [];
   function later(fn, ms) { timers.push(setTimeout(() => { if (state) fn(); }, ms)); }
+
 
   function endScene() {
     if (state.ended) return;
     state.ended = true;
     state.speed = 1;
     Store.tanaSeen();
-    // gli oggetti appena fatti passano alla parete
-    drawWall(Store.tana().objects, state.totalAfter, state.totalAfter);
-    state.els.stage.innerHTML = '';
+    // l'oggetto finito passa alla parete; sul banco resta l'oggetto in costruzione
+    const all = Store.tana().objects;
+    drawWall(all, all.length, all.length);
+    if (state.els.dadHead.querySelector('g')) state.els.dadHead.querySelector('g').setAttribute('transform', 'scale(-0.95,0.95)');
+    drawSagoma();
     state.els.bowl.innerHTML = '';
     state.mode = 'visit';
     state.visitStart = Date.now();
@@ -521,10 +703,29 @@
     if (state.busy) return;   // un oggetto alla volta: i tocchi in più non si mettono in fila
     const obj = e.target.closest('.wallObj');
     if (obj) { playObject(+obj.dataset.i, obj); return; }
+    if (e.target.closest('.sagoma')) { playSagoma(); return; }
     if (e.target.closest('.dadWrap')) { dadBlink(); return; }
     if (e.target.closest('.cubHop')) { cubHop(); return; }
   }
 
+  /* l'oggetto in costruzione suona le note dei pezzi già fatti */
+  function playSagoma() {
+    const cur = Store.tana().current, sag = state.els.stage.querySelector('.sagoma');
+    if (!cur || !sag) return;
+    state.busy = true;
+    const k = cur.pieces.length, notes = OBJECTS[cur.type].notes;
+    if (!k) {
+      S.mmm();
+      try { sag.animate([{ opacity: 1 }, { opacity: 0.5 }, { opacity: 1 }], { duration: 500 }); } catch (e) { /* va bene così */ }
+      later(() => { state.busy = false; }, 600);
+      return;
+    }
+    for (let j = 0; j < k; j++) {
+      Sound.tone('triangle', notes[j], notes[j], 0.45, 0.16, j * 0.3);
+      later(() => glowPiece(sag, j), j * 300);
+    }
+    later(() => { state.busy = false; }, k * 300 + 300);
+  }
   function dadBlink() {
     state.busy = true;
     const E = state.els;
@@ -541,6 +742,7 @@
     later(() => { state.busy = false; }, 420);
   }
 
+
   /* visita: il cucciolo porta l'oggetto sul banco e lo fa suonare */
   function playObject(i, g) {
     state.busy = true;
@@ -548,8 +750,10 @@
     if (!o) { state.busy = false; return; }
     const total = Store.tana().objects.length, p = hookPos(i, total);
     const notes = OBJECTS[o.type].notes;
+    const sag = state.els.stage.querySelector('.sagoma');
+    if (sag) sag.style.display = 'none';
     const piece = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-    piece.innerHTML = objectSVG(o, {});
+    piece.innerHTML = anySVG(o);
     state.els.stage.appendChild(piece);
     g.style.visibility = 'hidden';
     const t0 = performance.now(), go = 600, beat = 200, play = 10 * beat + 200;
@@ -563,7 +767,7 @@
       const x = lerp(p.x, STAGE.x, k), y = lerp(p.y, STAGE.y, k) - Math.sin(k * Math.PI) * 60, s = lerp(p.s, 1, k);
       piece.setAttribute('transform', `translate(${f1(x)},${f1(y)}) scale(${s.toFixed(3)})`);
       if (e < go + play + go) requestAnimationFrame(step);
-      else { piece.remove(); g.style.visibility = ''; state.busy = false; }
+      else { piece.remove(); g.style.visibility = ''; if (sag) sag.style.display = ''; state.busy = false; }
     };
     requestAnimationFrame(step);
     // la voce: la frase due volte, le gemme brillano in ordine
@@ -571,6 +775,7 @@
       for (let j = 0; j < 10; j++) {
         Sound.tone('triangle', notes[j % 5], notes[j % 5], 0.3, 0.16, j * beat / 1000);
         later(() => {
+          if (o.v === 2) { glowPiece(piece, j % 5); return; }
           const sl = piece.querySelector(`.slot[data-i="${j}"] .gemIn`);
           try { sl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 260 }); } catch (e) { /* va bene così */ }
         }, j * beat);
@@ -594,8 +799,13 @@
     state = null;
   }
 
+  // lo stile serve anche ai disegnini dell'area genitori
+  if (!document.getElementById('css-tana')) {
+    const st = document.createElement('style'); st.id = 'css-tana'; st.textContent = CSS; document.head.appendChild(st);
+  }
+
   window.Tana = {
-    mount, unmount, OBJECTS, objectSVG, hookPos,
+    mount, unmount, OBJECTS, objectSVG, objectSVG2, anySVG, hookPos,
     _debug: () => state
   };
 })();

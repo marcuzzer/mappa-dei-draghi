@@ -178,7 +178,7 @@
 
     const cur = current ? POS[current.id] : POS.grotta;
     const tana = Store.tana();
-    const hasTana = who === 'verde' && tana.objects.length > 0;   // per ora la tana è solo del cucciolo
+    const hasTana = who === 'verde' && (tana.objects.length > 0 || !!(tana.current && tana.current.pieces.length));   // per ora la tana è solo del cucciolo
     const homeOpen = who === 'verde' && !!tana.firstSeen && !day.night;
     const pending = day.night ? null : Store.tanaPending();
 
@@ -278,14 +278,14 @@
       // le ultime gemme del prato: i loro colori finiscono nei castoni
       const flying = lawn.slice(-10 * count);
       let made;
-      if (p.replay) made = [Store.tana().objects[Store.tana().objects.length - 1]];
+      if (p.replay) made = Store.tanaReplayFirst();
       else {
         const lists = [];
         for (let k = 0; k < count; k++) lists.push(flying.slice(k * 10, k * 10 + 10).map(g => g.dataset.c));
         made = Store.tanaTake(lists);   // salvato prima dell'animazione
       }
       const T = p.kind === 'first' ? { lift: 1.6, fly: 1.6, morph: 2.6, zoom: [3.0, 4.0], end: 4.0 }
-        : p.kind === 'normal' ? { lift: 0.4, fly: 1.0, morph: -1, zoom: null, end: 1.4 }
+        : p.kind === 'normal' || p.kind === 'finale' ? { lift: 0.4, fly: 1.0, morph: -1, zoom: null, end: 1.4 }
         : { lift: 0.2, fly: 0.6, morph: -1, zoom: null, end: 0.8 };
       const layer = container.querySelector('.flyLayer');
       const HX = 70, HY = 706;
@@ -297,7 +297,7 @@
         const x = 1060 + sx, y = 700 + sy;
         if (!p.replay) g.style.display = 'none';
         const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
-        el.innerHTML = gem(9, p.replay ? made[0].colors[j % 10] : g.dataset.c);
+        el.innerHTML = gem(9, p.replay ? made.colors[0][j % 10] : g.dataset.c);
         el.setAttribute('transform', `translate(${x},${y})`);
         layer.appendChild(el);
         return { el, x, y, j };

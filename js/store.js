@@ -76,7 +76,8 @@
     return s.games[id];
   }
 
-  /* la tana: le gemme del forziere diventano oggetti del mito, 10 alla volta.
+  /* la tana: le gemme del forziere diventano oggetti del mito. Dal 18/12/2026 ogni oggetto
+     ha 5 pezzi da 10 gemme (50 in tutto); gli oggetti fatti prima (10 gemme) restano come sono.
      Sul coperchio restano sempre almeno 24 gemme. */
   const TANA_MIN = 34, PREP_MIN = 15;
   function tanaOf(s) {
@@ -85,17 +86,39 @@
     if (!Array.isArray(t.objects)) t.objects = [];
     if (!Array.isArray(t.seenDays)) t.seenDays = [];
     if (!Array.isArray(t.visits)) t.visits = [];
+    if (t.current && (typeof t.current !== 'object' || !Array.isArray(t.current.pieces))) t.current = null;
     return t;
   }
-  const chestOf = s => Math.max(0, s.gems - 10 * tanaOf(s).objects.length);
-  const fits = n => Math.max(0, Math.floor((n - 24) / 10));   // oggetti possibili lasciando 24 gemme
+  // gemme già nella tana: 10 per oggetto vecchio, 10 per pezzo
+  const usedOf = t => t.objects.reduce((a, o) => a + (o.v === 2 ? 50 : 10), 0) + 10 * (t.current ? t.current.pieces.length : 0);
+  const chestOf = s => Math.max(0, s.gems - usedOf(tanaOf(s)));
+  // il prossimo oggetto della serie (dopo l'ottavo si ricomincia con un metallo nuovo)
+  const newCurrent = t => ({ type: t.objects.length % 8, round: Math.floor(t.objects.length / 8), pieces: [], start: new Date().toISOString() });
+  const piecesOf = t => (t.current ? t.current.pieces.length : 0);
+  const fits = n => Math.max(0, Math.floor((n - 24) / 10));   // pezzi possibili lasciando 24 gemme
 
-  function cleanObject(o) {
+  const okColors = c => Array.isArray(c) && c.length === 10 && c.every(x => /^#[0-9A-Fa-f]{6}$/.test(x));
+  const str40 = x => (typeof x === 'string' ? x.slice(0, 40) : '');
+  function cleanPieces(list, max) {
+    if (!Array.isArray(list) || list.length > max) return null;
+    const out = list.map(p => (p && okColors(p.colors) ? { colors: p.colors.slice(), date: str40(p.date) } : null));
+    return out.every(Boolean) ? out : null;
+  }
+  // oggetto (o pezzi in corso, partial) letto da un file: null se non va bene
+  function cleanObject(o, partial) {
     if (!o || typeof o !== 'object') return null;
     const type = +o.type, round = +o.round;
     if (!Number.isInteger(type) || type < 0 || type > 7 || !Number.isInteger(round) || round < 0 || round > 99) return null;
-    if (!Array.isArray(o.colors) || o.colors.length !== 10 || !o.colors.every(c => /^#[0-9A-Fa-f]{6}$/.test(c))) return null;
-    return { type, round, colors: o.colors.slice(), date: typeof o.date === 'string' ? o.date.slice(0, 40) : '' };
+    if (partial) {
+      const pieces = cleanPieces(o.pieces, 4);
+      return pieces ? { type, round, pieces, start: str40(o.start) } : null;
+    }
+    if (o.v === 2) {
+      const pieces = cleanPieces(o.pieces, 5);
+      return pieces && pieces.length === 5 ? { v: 2, type, round, pieces, start: str40(o.start), date: str40(o.date) } : null;
+    }
+    if (!okColors(o.colors)) return null;
+    return { type, round, colors: o.colors.slice(), date: str40(o.date) };
   }
 
   // data di oggi sul dispositivo, per il limite di partite al giorno
@@ -277,26 +300,46 @@
       const s = load(), t = tanaOf(s), n = chestOf(s);
       if (!t.firstSeen) {
         if (!((t.prepUntil || 0) > Date.now())) return null;
-        if (t.objects.length) return { kind: 'first', count: 1, replay: true };   // la prima volta era stata interrotta
+        if (piecesOf(t)) return { kind: 'first', count: 1, replay: true };   // la prima volta era stata interrotta
         return n >= TANA_MIN ? { kind: 'first', count: 1 } : null;
       }
-      const c = Math.min(t.ready || 0, fits(n));
+      let c = Math.min(t.ready || 0, fits(n));
       if (c <= 0) return null;
-      return { kind: t.seenDays.length >= 3 ? 'short' : 'normal', count: c };
+      const have = piecesOf(t);
+      if (have >= 3) c = 1;   // il quinto pezzo arriva sempre da solo: il traguardo ha la mattina tutta per sé
+      const finale = have + c >= 5, intro = !t.current;
+      // il primo pezzo di un oggetto nuovo e il primo giorno della regola nuova hanno sempre la scena normale
+      const kind = finale ? 'finale' : (intro || have === 0 || t.seenDays.length < 3) ? 'normal' : 'short';
+      return { kind, count: c, finale, intro };
     },
-    /* salva gli oggetti nuovi prima dell'animazione. colors: un elenco di 10 colori per oggetto */
+    /* salva i pezzi nuovi prima dell'animazione. colorLists: un elenco di 10 colori per pezzo.
+       Restituisce cosa mostrare: l'oggetto in costruzione, i pezzi nuovi, se è finito. */
     tanaTake(colorLists) {
-      const s = load(), t = tanaOf(s), made = [];
-      colorLists.forEach(colors => {
-        const k = t.objects.length;
-        const o = { type: k % 8, round: Math.floor(k / 8), colors: colors.slice(0, 10), date: new Date().toISOString() };
-        t.objects.push(o); made.push(o);
-      });
-      t.ready = Math.max(0, (t.ready || 0) - colorLists.length);
+      const s = load(), t = tanaOf(s), now = new Date().toISOString();
+      const intro = !t.current;
+      if (!t.current) t.current = newCurrent(t);
+      const cur = t.current, from = cur.pieces.length;
+      colorLists.slice(0, 5 - from).forEach(colors => cur.pieces.push({ colors: colors.slice(0, 10), date: now }));
+      const made = { obj: { type: cur.type, round: cur.round, pieces: cur.pieces.map(p => p.colors) }, from, to: cur.pieces.length,
+        finale: false, intro: intro && !!t.firstSeen, colors: colorLists.slice(0, 5 - from) };
+      if (cur.pieces.length >= 5) {
+        t.objects.push({ v: 2, type: cur.type, round: cur.round, pieces: cur.pieces, start: cur.start, date: now });
+        t.current = newCurrent(t);
+        made.finale = true;
+        made.next = { type: t.current.type, round: t.current.round, pieces: [] };
+      }
+      if (made.finale) t.ready = 0;   // il giorno del traguardo si fa un pezzo solo: le gemme in più aspettano domani
+      t.ready = Math.max(0, (t.ready || 0) - made.colors.length);
       if (!t.firstSeen) t.ready = 0;
-      t.lastScene = new Date().toISOString();
+      t.lastScene = now;
       save();
       return made;
+    },
+    /* la prima volta interrotta: si rifà la scena del primo pezzo, senza prendere altre gemme */
+    tanaReplayFirst() {
+      const t = tanaOf(load()), cur = t.current;
+      if (!cur || !cur.pieces.length) return null;
+      return { obj: { type: cur.type, round: cur.round, pieces: [cur.pieces[0].colors] }, from: 0, to: 1, finale: false, intro: false, colors: [cur.pieces[0].colors] };
     },
     /* la scena è arrivata alla fine: mattina vista */
     tanaSeen() {
@@ -323,6 +366,19 @@
       save();
     },
     tanaDebugRecount() { tanaOf(load()).readyDate = null; save(); },
+    /* debug: l'oggetto in costruzione arriva a 4 pezzi (con le gemme che servono), per provare il traguardo */
+    tanaDebugFour() {
+      const s = load(), t = tanaOf(s);
+      if (!t.current) t.current = newCurrent(t);
+      const C = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
+      while (t.current.pieces.length < 4) {
+        const k = t.current.pieces.length;
+        t.current.pieces.push({ colors: Array.from({ length: 10 }, (_, i) => C[(i + k) % 5]), date: new Date().toISOString() });
+        s.gems += 10;
+      }
+      t.readyDate = null;
+      save();
+    },
     /* ripristino del tesoro (gemme e tana) dal file di "Manda i dati".
        Restituisce null se il file non va bene, altrimenti un riassunto e la funzione per applicarlo. */
     readTreasure(text) {
@@ -332,18 +388,20 @@
       if (d.formato === 2) { d = d[profile]; if (!d || typeof d !== 'object' || Array.isArray(d)) return null; }
       const gems = d.gems;
       if (!Number.isInteger(gems) || gems < 0 || gems > 100000) return null;
-      const objs = (d.tana && Array.isArray(d.tana.objects)) ? d.tana.objects.map(cleanObject) : [];
+      const objs = (d.tana && Array.isArray(d.tana.objects)) ? d.tana.objects.map(o => cleanObject(o)) : [];
       if (objs.some(o => !o)) return null;
-      if (objs.length * 10 > gems) return null;
+      const cur = d.tana && d.tana.current ? cleanObject(d.tana.current, true) : null;
+      if (d.tana && d.tana.current && !cur) return null;
+      if (usedOf({ objects: objs, current: cur }) > gems) return null;
       const t = d.tana || {};
       const days = Array.isArray(t.seenDays) ? t.seenDays.filter(x => typeof x === 'string').slice(-400) : [];
       return {
-        gems, objects: objs.length,
+        gems, objects: objs.length, pieces: cur ? cur.pieces.length : 0,
         apply() {
-          const s = load(), cur = tanaOf(s);
+          const s = load(), now = tanaOf(s);
           s.gems = gems;
-          s.tana = { objects: objs, seenDays: days, visits: cur.visits,
-            firstSeen: typeof t.firstSeen === 'string' ? t.firstSeen : (objs.length ? new Date().toISOString() : null),
+          s.tana = { objects: objs, current: cur, seenDays: days, visits: now.visits,
+            firstSeen: typeof t.firstSeen === 'string' ? t.firstSeen : (objs.length || cur ? new Date().toISOString() : null),
             readyDate: null };
           save();
         }

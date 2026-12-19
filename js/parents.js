@@ -6,6 +6,11 @@
     return d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) + ' ' +
       d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
   }
+  // giorno locale AAAA-MM-GG di una data
+  function fmtIso(iso) {
+    const d = iso ? new Date(iso) : new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
 
   const KINDS = [
     { k: 'stopWarn',  label: 'Al preavviso',  color: '#3E8E5A' },
@@ -149,37 +154,62 @@
         <td>${s.ignored ? 'non conta' : `<button data-move="${def.id}" data-date="${s.date}">Era ${other}</button> <button data-ignore="${def.id}" data-date="${s.date}">Non conta</button>`}</td></tr>`).join('')}</tbody></table>`;
   }
 
-  /* la tana: oggetti, prima volta, mattine viste, visite */
+  /* la tana: oggetto in costruzione, frasi per l'adulto, oggetti, prima volta, mattine viste, visite */
   function tanaSection() {
     const t = Store.tana(), chest = Store.chestGems(), test = Store.isTest();
     const night = Games.day().night;
-    const fmtD = iso => new Date(iso).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' });
+    const fmtD = iso => (iso ? new Date(iso).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' }) : '-');
+    const days = (a, b) => Math.max(1, Math.round((new Date(fmtIso(b)) - new Date(fmtIso(a))) / 86400000) + 1);
+    const cur = t.current, have = cur ? cur.pieces.length : 0;
+    const oldObjs = t.objects.some(o => o.v !== 2);
+    const curName = Tana.OBJECTS[cur ? cur.type : t.objects.length % 8].name;
+    // nomi con l'articolo, per le frasi dell'adulto
+    const ART = [['la lira', 'è finita'], ['i sandali', 'sono finiti'], ['la corona', 'è finita'], ['lo scudo', 'è finito'],
+      ['il carro', 'è finito'], ['l\'anfora', 'è finita'], ['il trono', 'è finito'], ['l\'alberello', 'è finito']];
+    const short = ART[cur ? cur.type : t.objects.length % 8][0];
+    const finishedToday = t.objects.filter(o => o.v === 2 && fmtIso(o.date) === fmtIso(new Date().toISOString()));
+    const pend = Store.tanaPending();
     let first;
     if (t.firstSeen) first = `fatta il ${fmtD(t.firstSeen)}`;
     else if (Store.tanaPrepared()) first = `preparata fino alle ${new Date(t.prepUntil).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}: tornate alla mappa, il bambino tocca il forziere`;
-    else if (t.objects.length) first = 'interrotta: preparatela di nuovo, la scena si rifà uguale (senza prendere altre gemme)';
+    else if (have) first = 'interrotta: preparatela di nuovo, la scena si rifà uguale (senza prendere altre gemme)';
     else first = 'non ancora';
-    const canPrep = !t.firstSeen && !night && (t.objects.length > 0 || chest >= Store.tanaMin);
+    const canPrep = !t.firstSeen && !night && (have > 0 || chest >= Store.tanaMin);
     const missing = Math.max(0, Store.tanaMin - chest);
     const prep = t.firstSeen ? '' : `<div class="row"><button class="primary tana-prep" ${canPrep ? '' : 'disabled'}>Prepara la prima volta nella tana</button>
         <span class="muted">${night ? 'Di notte la tana dorme: domani.' : (!canPrep ? `Servono ancora ${missing} gemme.` : '')}</span></div>
-      <p class="muted" style="font-size:14px">Seduti accanto a lui, prima delle partite. Premete, tornate alla mappa: sul forziere compare un fiocco azzurro. Quando lo tocca, 10 gemme volano nella casetta e il cucciolo le incastona in una lira, al ritmo del respiro del papà (18 secondi, non si salta). Vale per 15 minuti. Frase: "Stanotte il cucciolo ha preparato una sorpresa con le tue gemme."</p>`;
+      <p class="muted" style="font-size:14px">Seduti accanto a lui, prima delle partite. Premete, tornate alla mappa: sul forziere compare un fiocco azzurro. Quando lo tocca, 10 gemme volano nella casetta e il cucciolo fa il primo pezzo di una lira, al ritmo del respiro del papà (18 secondi, non si salta). Vale per 15 minuti.</p>
+      <p class="say">Frase da dire, se volete: «Oggi cominciamo un tesoro grande.» Non promettete un oggetto finito: arriva dopo qualche mattina.</p>`;
+    // frasi per l'adulto
+    let say = '';
+    if (t.firstSeen && oldObjs) say += `<p class="say${!cur ? ' new' : ''}">«Adesso il papà drago fa tesori più grandi, ci vuole più tempo.»<br><span class="muted" style="font-size:14px">Se vuoi, dilla tu prima di aprire la tana. Non è obbligatorio.</span></p>`;
+    if (have === 4) say += `<p class="say">«Il prossimo pezzo finisce ${short}.»<br><span class="muted" style="font-size:14px">Dillo al mattino, non per proporre un'altra partita.</span></p>`;
+    finishedToday.forEach(o => { say += `<p class="say">«Oggi ${ART[o.type][0]} ${ART[o.type][1]}.» Frasi: «Ci sono volute tante mattine», «Le hai messe una alla volta». Da evitare: «Bravo, hai vinto».<br><span class="muted" style="font-size:14px">La storia, se volete raccontarla: ${Tana.OBJECTS[o.type].story}</span></p>`; });
+    // prossimo pezzo
+    let next = '';
+    if (t.firstSeen) next = pend ? `Oggi c'è ${pend.count === 1 ? 'un pezzo pronto' : '2 pezzi pronti'}: il fiocco è sul forziere.`
+      : chest >= Store.tanaMin ? 'Domattina c\'è un pezzo pronto.' : `Servono ancora ${missing} gemme per il prossimo pezzo.`;
+    const pieceDates = cur && cur.pieces.length ? ` Pezzi fatti il: ${cur.pieces.map(p => fmtD(p.date)).join(', ')}.` : '';
+    const building = t.firstSeen || have ? `<p>In costruzione: <b>${curName}, ${have} pezzi su 5</b>.${pieceDates} ${next}</p>
+      <svg viewBox="-220 -200 440 400" style="width:120px;height:110px;display:block;margin:4px 0 8px">${Tana.objectSVG2({ type: cur ? cur.type : t.objects.length % 8, round: cur ? cur.round : Math.floor(t.objects.length / 8), pieces: cur ? cur.pieces.map(p => p.colors) : [] }, {})}</svg>` : '';
     const week = Date.now() - 7 * 86400000;
     const visits = t.visits.filter(v => new Date(v.date).getTime() >= week);
     const vToday = t.visits.filter(v => (v.date || '').slice(0, 10) === new Date().toISOString().slice(0, 10));
     const vRows = visits.slice(-12).reverse().map(v => `<tr><td>${fmtDate(v.date)}</td><td>${v.seconds} s</td><td>${v.beforePlay ? 'prima di giocare' : 'dopo aver giocato'}${v.afterScene ? ' (subito dopo una scena)' : ''}</td></tr>`).join('');
-    const objs = t.objects.map((o, i) => `<li><b>${Tana.OBJECTS[o.type].name}</b>${o.round ? ' (giro ' + (o.round + 1) + ')' : ''}, ${fmtD(o.date)}. <span class="muted">${Tana.OBJECTS[o.type].story}</span></li>`).join('');
+    const objs = t.objects.map(o => `<li><b>${Tana.OBJECTS[o.type].name}</b>${o.round ? ' (giro ' + (o.round + 1) + ')' : ''}, ${o.v === 2 ? `finita il ${fmtD(o.date)}, in ${days(o.start, o.date)} giorni (pezzi: ${o.pieces.map(p => fmtD(p.date)).join(', ')})` : `${fmtD(o.date)}, 10 gemme`}. <span class="muted">${Tana.OBJECTS[o.type].story}</span></li>`).join('');
     return `<h2>La tana del cucciolo${test ? ' (debug)' : ''}</h2>
-      <p class="muted">Le gemme sono il diario del viaggio: dieci alla volta il cucciolo le incastona in un oggetto del mito greco, appeso alla parete della casetta. Sul coperchio del forziere restano sempre almeno 24 gemme. Le gemme vinte oggi diventano oggetti da domani; si fanno al massimo uno o due oggetti al giorno, quando il bambino tocca il fiocco sul forziere. Di notte niente scene.</p>
-      <p>Gemme in tutto: <b>${Store.get().gems}</b>, nel forziere: <b>${chest}</b>, oggetti: <b>${t.objects.length}</b>${t.firstSeen ? `, pronti oggi: <b>${Store.tanaPending() ? Store.tanaPending().count : 0}</b>` : ''}</p>
-      <p>Prima volta: <b>${first}</b>. Mattine viste: <b>${t.seenDays.length}</b> (dalla quarta la scena diventa breve). Ultima scena: ${t.lastScene ? fmtDate(t.lastScene) : '-'}</p>
+      <p class="muted">Le gemme sono il diario del viaggio: il cucciolo le incastona negli oggetti del mito greco. Ogni oggetto ha 5 pezzi da 10 gemme: ogni mattina, se ci sono gemme, nasce un pezzo con una nota nuova; il quinto pezzo finisce l'oggetto, che diventa d'oro e va appeso alla parete. Con 4 partite al giorno, circa un oggetto ogni 4-5 giorni. Il bambino non vede numeri: vede la sagoma che si riempie. Sul coperchio del forziere restano sempre almeno 24 gemme. Le gemme vinte oggi contano da domani; al massimo 2 pezzi al giorno, e il quinto sempre da solo. Di notte niente scene.</p>
+      ${say}
+      ${building}
+      <p>Gemme in tutto: <b>${Store.get().gems}</b>, nel forziere: <b>${chest}</b>, oggetti finiti: <b>${t.objects.length}</b></p>
+      <p>Prima volta: <b>${first}</b>. Mattine viste: <b>${t.seenDays.length}</b> (dalla quarta la scena diventa breve, tranne il primo pezzo di un oggetto e il traguardo). Ultima scena: ${t.lastScene ? fmtDate(t.lastScene) : '-'}</p>
       ${prep}
       ${objs ? `<h2 style="font-size:17px">Gli oggetti (una storia da raccontare durante la visita)</h2><ul style="margin-left:20px">${objs}</ul>` : ''}
       <h2 style="font-size:17px">Visite alla tana</h2>
-      <p class="muted" style="font-size:14px">Dopo la prima volta, toccando la casetta il bambino entra nella tana e può far suonare gli oggetti. Oggi: ${vToday.length}, ultimi 7 giorni: ${visits.length}. Se le visite diventano lunghe e capitano sempre prima di giocare, annotatelo: è un dato utile per decidere se aprire la tana solo dopo la prima partita.</p>
+      <p class="muted" style="font-size:14px">Dopo la prima volta, toccando la casetta il bambino entra nella tana: gli oggetti appesi suonano la loro voce, l'oggetto sul banco suona le note dei pezzi già fatti. Oggi: ${vToday.length}, ultimi 7 giorni: ${visits.length}. Se le visite diventano lunghe e capitano sempre prima di giocare, annotatelo: è un dato utile per decidere se aprire la tana solo dopo la prima partita.</p>
       ${vRows ? `<table><thead><tr><th>Quando</th><th>Durata</th><th>Momento</th></tr></thead><tbody>${vRows}</tbody></table>` : ''}
-      ${test ? `<div class="row"><button class="tana-add">+10 gemme (debug)</button><button class="tana-redo">Rifai la prima volta (debug)</button><button class="tana-mornings">Segna 3 mattine viste (debug)</button></div>
-        <p class="muted" style="font-size:14px">"+10 gemme" ricalcola anche gli oggetti pronti di oggi. Con 3 mattine segnate, la scena successiva è quella breve.</p>` : ''}`;
+      ${test ? `<div class="row"><button class="tana-add">+10 gemme (debug)</button><button class="tana-four">Porta a 4 pezzi (debug)</button><button class="tana-redo">Rifai la prima volta (debug)</button><button class="tana-mornings">Segna 3 mattine viste (debug)</button></div>
+        <p class="muted" style="font-size:14px">"+10 gemme" ricalcola anche i pezzi pronti di oggi. "Porta a 4 pezzi" aggiunge le gemme e i pezzi che servono: il prossimo pezzo è il traguardo. Con 3 mattine segnate, la scena successiva è quella breve.</p>` : ''}`;
   }
 
   function openAllLands() {
@@ -311,6 +341,8 @@
     container.querySelector('.share').addEventListener('click', () => shareData());
     const tPrep = container.querySelector('.tana-prep');
     if (tPrep) tPrep.addEventListener('click', () => { Store.tanaPrepare(); onClose(); });
+    const tFour = container.querySelector('.tana-four');
+    if (tFour) tFour.addEventListener('click', () => { Store.tanaDebugFour(); render(container, onClose); });
     const tAdd = container.querySelector('.tana-add');
     if (tAdd) tAdd.addEventListener('click', () => { Store.addGems(10); Store.tanaDebugRecount(); render(container, onClose); });
     const tRedo = container.querySelector('.tana-redo');
@@ -330,7 +362,7 @@
         const res = Store.readTreasure(String(r.result || ''));
         if (!res) { alert('Questo file non sembra un file "Manda i dati" della mappa: non cambio niente.'); return; }
         const t = Store.tana();
-        if (confirm(`Nel file: ${res.gems} gemme e ${nObj(res.objects)} della tana.\nAdesso${Store.isTest() ? ' (debug)' : ''}: ${Store.get().gems} gemme e ${nObj(t.objects.length)}.\n\nSostituire il tesoro con quello del file? Partite e livelli non cambiano.`)) {
+        if (confirm(`Nel file: ${res.gems} gemme e ${nObj(res.objects)} della tana${res.pieces ? ', più ' + res.pieces + ' pezzi in costruzione' : ''}.\nAdesso${Store.isTest() ? ' (debug)' : ''}: ${Store.get().gems} gemme e ${nObj(t.objects.length)}.\n\nSostituire il tesoro con quello del file? Partite e livelli non cambiano.`)) {
           res.apply(); render(container, onClose);
         }
       };

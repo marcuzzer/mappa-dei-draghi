@@ -54,6 +54,8 @@ html, body {
 .parents h2 { font-size: 20px; margin: 32px 0 12px; }
 .parents p, .parents li { font-size: 16px; line-height: 1.5; }
 .parents .muted { color: #6B6478; }
+.parents .say { background: #FFF7E0; border-left: 5px solid #F2B632; padding: 10px 14px; border-radius: 8px; margin: 10px 0; }
+.parents .say.new { border-left-color: #D2553A; background: #FFE9D6; }
 .parents table { width: 100%; border-collapse: collapse; font-size: 15px; margin-top: 8px; }
 .parents th, .parents td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #E5DFD2; }
 .parents th { font-weight: 600; color: #6B6478; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
