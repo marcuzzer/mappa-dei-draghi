@@ -175,7 +175,7 @@
     let torches = '';
     if (day.limit > 0) {
       const w = 70, x0 = 600 - (day.limit - 1) * w / 2;
-      for (let i = 0; i < day.limit; i++) torches += mapTorch(x0 + i * w, 70, i < day.done, day.limit - day.done === 1 && i === day.done);
+      for (let i = 0; i < day.limit; i++) torches += mapTorch(x0 + i * w, 70, i < day.done || day.night, !day.night && day.limit - day.done === 1 && i === day.done);
     }
 
     /* forziere con le gemme raccolte. Nessun numero (niente punteggio visibile):
@@ -199,8 +199,9 @@
     const cur = current ? POS[current.id] : POS.grotta;
     const tana = Store.tana();
     const hasTana = who === 'verde' && (tana.objects.length > 0 || !!(tana.current && tana.current.pieces.length));   // per ora la tana è solo del cucciolo
-    const homeOpen = who === 'verde' && !!tana.firstSeen && !day.night;
-    const pending = day.night ? null : Store.tanaPending();
+    // la tana si visita anche di notte (dentro dormono); la sera, a torce spente, il fiocco porta alla scena
+    const homeOpen = who === 'verde' && !!tana.firstSeen;
+    const pending = Store.tanaPending();
 
     container.innerHTML = `<div id="map-root">
       <svg class="stage" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet">
@@ -214,7 +215,7 @@
         <g class="home${homeOpen ? ' open' : ''}" transform="translate(70,720)"><circle r="70" cy="-20" fill="transparent"/><g class="homeArt">${hasTana ? TANA : HOUSE}</g></g>
         ${landsSVG}
         <g class="torches">${torches}</g>
-        ${day.night ? '<rect class="nightVeil" width="1200" height="800" fill="#1E2346" opacity=".42"/>' : ''}
+        ${day.night ? '<rect class="nightVeil" width="1200" height="800" fill="#1E2346" opacity=".42" pointer-events="none"/>' : ''}
         <!-- il cucciolo sulla terra attuale (di notte dorme) -->
         <g transform="translate(${cur.x - 120},${cur.y + 70})">${day.night ? ZZZ_BABY : ''}<g class="babyTurn"><g class="baby${day.night ? ' sleeping' : ''}">
           ${Characters.small(who)}
@@ -272,18 +273,34 @@
       });
     });
 
-    /* forziere: con il fiocco parte la scena della tana; senza, tintinna e basta */
+    /* forziere: con il fiocco parte la scena della tana; senza, tintinna e basta.
+       Il traguardo lo avvia l'adulto, tenendo premuto 1,5 secondi: un tocco breve dà solo la buonanotte
+       e il traguardo passa alla sera dopo. */
     const root = container.querySelector('#map-root');
     const svgEl = container.querySelector('svg.stage');
     const chest = container.querySelector('.chest');
-    let chestDown = false;
-    chest.addEventListener('pointerdown', () => { chestDown = true; });
-    chest.addEventListener('pointerleave', () => { chestDown = false; });
+    let chestDown = false, holdTimer = null;
+    const clearHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+    chest.addEventListener('pointerdown', () => {
+      if (root.classList.contains('busy')) return;
+      chestDown = true;
+      const p = Store.tanaPending();
+      if (p && p.finale && onTana) holdTimer = setTimeout(() => { holdTimer = null; chestDown = false; Sound.unlock(); startTana(Store.tanaPending()); }, 1500);
+    });
+    chest.addEventListener('pointerleave', () => { chestDown = false; clearHold(); });
+    chest.addEventListener('pointercancel', () => { chestDown = false; clearHold(); });
+    chest.addEventListener('contextmenu', e => e.preventDefault());
     chest.addEventListener('pointerup', () => {
-      if (!chestDown) return; chestDown = false;
+      clearHold();
+      if (!chestDown || root.classList.contains('busy')) return; chestDown = false;
       Sound.unlock();
-      const p = Games.day().night ? null : Store.tanaPending();
+      let p = Store.tanaPending();
       if (!p || !onTana) { jingle(); return; }
+      if (p.finale) {
+        // tocco breve sul traguardo: la sera solo buonanotte, la mattina tintinna
+        if (!p.evening) { jingle(); return; }
+        p = { kind: 'goodnight', count: 0, evening: true };
+      }
       startTana(p);
     });
     const home = container.querySelector('.home');
@@ -295,8 +312,8 @@
       if (!home.classList.contains('open') || !onTana) return;
       Sound.unlock(); Sound.tap(); onTana({ mode: 'visit' });
     });
-    // la prima volta: se dopo 5 secondi nessuno tocca il forziere, compare la mano
-    if (pending && pending.kind === 'first') {
+    // la prima volta e la sera: se dopo 5 secondi nessuno tocca il forziere, compare la mano
+    if (pending && (pending.kind === 'first' || pending.evening)) {
       setTimeout(() => {
         if (!chest.isConnected || root.classList.contains('busy')) return;
         chest.insertAdjacentHTML('beforeend', `<g class="guideHand" transform="translate(60,40)"><g transform="scale(.8)"><path d="${HAND}" fill="#fff" stroke="#2B2440" stroke-width="5" stroke-linejoin="round"/></g></g>`);
@@ -311,9 +328,17 @@
 
     /* le gemme del prato volano alla casetta, poi si entra nella tana */
     function startTana(p) {
+      if (!p) return;
       const tapAt = performance.now();
       root.classList.add('busy');
       chest.querySelectorAll('.guideHand, .ribbon').forEach(e => e.remove());
+      // la sera senza pezzi: nessuna gemma vola, si entra nella tana a dare la buonanotte
+      if (p.kind === 'goodnight') {
+        Store.tanaGoodnight();
+        Sound.tone('sine', 660, 520, 0.4, 0.08);
+        setTimeout(() => { if (svgEl.isConnected) onTana({ mode: 'goodnight', tapAt }); }, 500);
+        return;
+      }
       const lawn = [...chest.querySelectorAll('.lawnGem')].sort((a, b) => +a.dataset.i - +b.dataset.i);
       const count = p.replay ? 1 : p.count;
       // le ultime gemme del prato: i loro colori finiscono nei castoni
@@ -376,7 +401,7 @@
           svgEl.setAttribute('viewBox', `${vx.toFixed(1)} ${vy.toFixed(1)} ${w.toFixed(1)} ${h.toFixed(1)}`);
         }
         if (t < T.end) requestAnimationFrame(step);
-        else onTana({ mode: 'scene', kind: p.kind, made, replay: !!p.replay, tapAt });
+        else onTana({ mode: 'scene', kind: p.kind, made, replay: !!p.replay, tapAt, evening: !!p.evening });
       };
       requestAnimationFrame(step);
     }

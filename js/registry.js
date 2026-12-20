@@ -160,7 +160,7 @@
       const limit = Store.dayLimit(), done = Store.playedToday();
       const land = LANDS.find(l => l.id === landId);
       const landDone = landId ? Store.playedToday(landId) : 0;
-      const night = limit > 0 && done >= limit;
+      const night = (limit > 0 && done >= limit) || Store.dayClosed();
       const max = this.landMax(land);
       const landFull = !!(max && limit > 0 && landDone >= max);
       return { limit, done, landDone, night, asleep: night || landFull };

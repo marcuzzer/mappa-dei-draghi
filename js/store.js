@@ -152,6 +152,9 @@
     return 3;
   };
   const doneOf = d => (d.day && d.day.date === today() ? d.day.done : 0);
+  // giornata chiusa dall'adulto ("Buonanotte" nell'area genitori) prima di finire le torce
+  const closedOf = d => !!(d.day && d.day.date === today() && d.day.closed);
+  const nightOf = (d, p) => { const lim = limitOf(d, p); return (lim > 0 && doneOf(d) >= lim) || closedOf(d); };
 
   window.Store = {
     get: load,
@@ -173,9 +176,16 @@
     /* partite fatte oggi e limite di un profilo, senza cambiarlo */
     dayOf(p) {
       const d = peek(p), limit = limitOf(d, p), done = doneOf(d);
-      return { limit, done, night: limit > 0 && done >= limit };
+      return { limit, done, night: nightOf(d, p) };
     },
     gemsOf(p) { return peek(p).gems || 0; },
+    /* la sera della tana è ancora da fare? (torce spente, scena della sera non vista). Per la casetta, senza cambiare chi gioca */
+    eveningOpen(p) {
+      if (p !== 'verde') return false;
+      const d = peek(p), t = d.tana && typeof d.tana === 'object' ? d.tana : {};
+      if (!nightOf(d, p)) return false;
+      return t.firstSeen ? t.eveningDate !== today() : (t.prepUntil || 0) > Date.now();
+    },
     /* area genitori: una partita giocata sul profilo sbagliato passa all'altro, con la sua torcia e le sue gemme.
        Le gemme non si tolgono a nessuno. */
     moveSession(gameId, date, landId) {
@@ -258,6 +268,14 @@
     /* partite al giorno: un limite unico per tutta la mappa (0 = senza limite) */
     dayLimit() { return limitOf(load(), profile); },
     setDayLimit(n) { load().dayLimit = n; save(); },
+    /* l'adulto chiude la giornata: le torce rimaste si spengono, scende la notte e parte la sera della tana */
+    dayClosed() { return closedOf(load()); },
+    closeDay() {
+      const s = load(), t = today();
+      if (!s.day || s.day.date !== t) s.day = { date: t, done: 0, lands: {} };
+      s.day.closed = true;
+      save();
+    },
     /* partite finite oggi: in tutto, oppure in una terra */
     playedToday(landId) {
       const d = load().day;
@@ -334,33 +352,43 @@
     tanaFirstDone() { return !!tanaOf(load()).firstSeen; },
     tanaPrepared() { return (tanaOf(load()).prepUntil || 0) > Date.now(); },
     tanaPrepare() { tanaOf(load()).prepUntil = Date.now() + PREP_MIN * 60000; save(); },
-    /* oggetti pronti: si contano una volta al giorno, alla prima apertura della mappa,
-       così le gemme vinte oggi diventano oggetti da domani */
+    /* pezzi pronti: si contano una volta al giorno, alla prima apertura della mappa,
+       così le gemme vinte oggi diventano pezzi da domani (dal 20/12 la scena è la sera, a torce spente).
+       Se ieri sera la scena dei pezzi non è stata vista, stamattina si può vedere prima della prima partita. */
     tanaDaily() {
       if (profile !== 'verde') return;   // per ora la tana è solo del cucciolo
       const s = load(), t = tanaOf(s), d = today();
       if (t.readyDate === d) return;
+      const missed = !!(t.firstSeen && t.readyDate && (t.ready || 0) > 0 && t.eveningDate !== t.readyDate);
       t.readyDate = d;
       t.ready = t.firstSeen ? Math.min(2, fits(chestOf(s))) : 0;
+      t.carry = missed && t.ready > 0 ? d : null;
       save();
     },
-    /* cosa succede toccando il forziere adesso: null (solo un tintinnio) oppure la scena */
+    /* cosa succede toccando il forziere adesso: null (solo un tintinnio) oppure la scena.
+       La sera (torce spente) c'è sempre una scena, finché non è stata vista: i pezzi pronti, oppure solo la buonanotte.
+       evening: la scena finisce con papà e cucciolo che si addormentano. */
     tanaPending() {
       if (profile !== 'verde') return null;
-      const s = load(), t = tanaOf(s), n = chestOf(s);
+      window.Store.tanaDaily();   // i pezzi pronti di oggi, se non sono ancora contati
+      const s = load(), t = tanaOf(s), n = chestOf(s), d = today();
+      const night = nightOf(s, profile);
       if (!t.firstSeen) {
         if (!((t.prepUntil || 0) > Date.now())) return null;
-        if (piecesOf(t)) return { kind: 'first', count: 1, replay: true };   // la prima volta era stata interrotta
-        return n >= TANA_MIN ? { kind: 'first', count: 1 } : null;
+        if (piecesOf(t)) return { kind: 'first', count: 1, replay: true, evening: night };   // la prima volta era stata interrotta
+        return n >= TANA_MIN ? { kind: 'first', count: 1, evening: night } : null;
       }
-      let c = Math.min(t.ready || 0, fits(n));
-      if (c <= 0) return null;
+      const morning = !night && t.carry === d && doneOf(s) === 0;   // la sera di ieri saltata
+      if (night && t.eveningDate === d) return null;                 // la sera è già fatta: non si riapre
+      if (!night && !morning) return null;
+      let c = t.readyDate === d ? Math.min(t.ready || 0, fits(n)) : 0;
+      if (c <= 0) return night ? { kind: 'goodnight', count: 0, evening: true } : null;
       const have = piecesOf(t);
       if (have >= 3) c = 1;   // il quinto pezzo arriva sempre da solo: il traguardo ha la mattina tutta per sé
       const finale = have + c >= 5, intro = !t.current;
       // il primo pezzo di un oggetto nuovo e il primo giorno della regola nuova hanno sempre la scena normale
       const kind = finale ? 'finale' : (intro || have === 0 || t.seenDays.length < 3) ? 'normal' : 'short';
-      return { kind, count: c, finale, intro };
+      return { kind, count: c, finale, intro, evening: night };
     },
     /* salva i pezzi nuovi prima dell'animazione. colorLists: un elenco di 10 colori per pezzo.
        Restituisce cosa mostrare: l'oggetto in costruzione, i pezzi nuovi, se è finito. */
@@ -391,12 +419,19 @@
       if (!cur || !cur.pieces.length) return null;
       return { obj: { type: cur.type, round: cur.round, pieces: [cur.pieces[0].colors] }, from: 0, to: 1, finale: false, intro: false, colors: [cur.pieces[0].colors] };
     },
-    /* la scena è arrivata alla fine: mattina vista */
+    /* la scena è arrivata alla fine: giorno visto (di sera chiude la giornata della tana) */
     tanaSeen() {
-      const t = tanaOf(load()), d = today();
+      const s = load(), t = tanaOf(s), d = today();
       if (!t.firstSeen) { t.firstSeen = new Date().toISOString(); t.prepUntil = 0; t.ready = 0; t.readyDate = d; }
       if (!t.seenDays.includes(d)) t.seenDays.push(d);
       t.lastScene = new Date().toISOString();
+      if (nightOf(s, profile)) t.eveningDate = d; else t.carry = null;
+      save();
+    },
+    /* la sera senza pezzi: solo la buonanotte */
+    tanaGoodnight() {
+      const t = tanaOf(load());
+      t.eveningDate = today();
       save();
     },
     tanaVisit(v) {
@@ -433,12 +468,13 @@
        'primo-pezzo': lira vecchia appesa e gemme per un pezzo dei sandali; 'traguardo': sandali a 4 pezzi e gemme per il quinto;
        'prima-volta': tana vuota e gemme per la prima scena; 'prossimo': gemme e tana del profilo vero del cucciolo,
        con le gemme che mancano (se mancano) per vedere subito la sua prossima scena.
-       Le torce di oggi tornano accese, così la tana non dorme. Restituisce le gemme aggiunte, o -1 se non si può. */
+       Le torce di oggi sono già spente (la scena dei pezzi è la sera); per la prima volta tornano accese.
+       Restituisce le gemme aggiunte, o -1 se non si può. */
     debugTana(kind) {
       if (!test || profile !== 'verde') return -1;
       const s = load(), now = new Date().toISOString();
       let added = 0;
-      s.day = null;
+      s.day = kind === 'prima-volta' ? null : { date: today(), done: Math.max(1, limitOf(s, profile)), lands: {}, closed: limitOf(s, profile) <= 0 };
       const C = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
       const cols = k => Array.from({ length: 10 }, (_, i) => C[(i + k) % 5]);
       const lira = { type: 0, round: 0, colors: cols(0), date: now };
@@ -453,6 +489,9 @@
       } else if (kind === 'prima-volta') {
         s.tana = { objects: [], current: null, seenDays: [], visits: [], prepUntil: Date.now() + PREP_MIN * 60000 };
         s.gems = TANA_MIN;
+      } else if (kind === 'buonanotte') {
+        s.tana = { objects: [lira], current: null, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
+        s.gems = 10 + TANA_MIN - 5;
       } else if (kind === 'prossimo') {
         let real = null;
         try { real = JSON.parse(localStorage.getItem(KEY)); } catch (e) { real = null; }
@@ -460,7 +499,7 @@
         s.gems = Number.isInteger(real.gems) ? real.gems : 0;
         s.tana = real.tana && typeof real.tana === 'object' ? JSON.parse(JSON.stringify(real.tana)) : {};
         const t = tanaOf(s);
-        t.readyDate = null;
+        t.readyDate = null; t.eveningDate = null; t.carry = null;   // la sera di oggi si può vedere
         const need = t.firstSeen || !piecesOf(t) ? Math.max(0, TANA_MIN - chestOf(s)) : 0;
         s.gems += need; added = need;
         if (!t.firstSeen) t.prepUntil = Date.now() + PREP_MIN * 60000;   // la prima volta: già preparata
@@ -472,14 +511,19 @@
     tanaWhy() {
       if (profile !== 'verde') return 'La tana per ora è solo del cucciolo.';
       window.Store.tanaDaily();   // i pezzi pronti di oggi si contano come alla prima apertura della mappa
-      const s = load(), t = tanaOf(s), n = chestOf(s), lim = limitOf(s, profile);
-      if (lim > 0 && doneOf(s) >= lim) return 'Le partite di oggi sono finite: di notte la tana dorme, niente scene fino a domattina.';
+      const s = load(), t = tanaOf(s), n = chestOf(s), d = today();
+      const night = nightOf(s, profile);
       const p = window.Store.tanaPending();
-      if (p) return `Toccando il forziere parte la scena ${p.kind === 'first' ? 'della prima volta' : p.kind === 'finale' ? 'del traguardo' : p.kind === 'short' ? 'breve' : 'normale'} (${p.count === 1 ? '1 pezzo' : '2 pezzi'}).`;
+      if (p && p.kind === 'goodnight') return 'Torce spente: sul forziere c\'è il fiocco. Oggi non ci sono pezzi pronti: toccandolo, papà e cucciolo vanno a dormire (3 secondi).';
+      if (p && p.kind === 'finale') return `${night ? 'Stasera' : 'Stamattina'} c'è il traguardo: tenete premuto voi il forziere per 1,5 secondi, con il bambino accanto. Se il bambino lo tocca da solo, solo buonanotte: il traguardo passa alla sera dopo.`;
+      if (p) return `Toccando il forziere parte la scena ${p.kind === 'first' ? 'della prima volta' : p.kind === 'short' ? 'breve' : 'normale'} (${p.count === 1 ? '1 pezzo' : '2 pezzi'})${p.evening ? ', poi papà e cucciolo si addormentano' : p.kind === 'first' ? '' : ': è la scena di ieri sera, che non avevate visto; dopo la prima partita non c\'è più'}.`;
       if (!t.firstSeen) return n >= TANA_MIN || piecesOf(t) ? 'Niente scena: la prima volta va preparata dall\'adulto, con "Prepara la prima volta nella tana".'
         : `Niente scena: per la prima volta servono ${TANA_MIN} gemme nel forziere, ne mancano ${TANA_MIN - n}.`;
-      if (fits(n) < 1) return `Niente scena: nel forziere ci sono ${n} gemme, per un pezzo ne servono ${TANA_MIN} (ne mancano ${TANA_MIN - n}).`;
-      return 'Niente scena: i pezzi di oggi sono già stati fatti. Le gemme del forziere diventano pezzi domattina.';
+      if (night) return 'La sera della tana è già fatta: fino a domani niente scene. Toccando la casetta si può entrare nella tana di notte.';
+      const ready = t.readyDate === d ? Math.min(t.ready || 0, fits(n)) : 0;
+      if (ready > 0) return `Stasera, quando le torce sono finite, ${ready === 1 ? 'c\'è un pezzo pronto' : 'ci sono 2 pezzi pronti'}${piecesOf(t) >= 4 ? ' (il traguardo: tenete premuto voi il forziere)' : ''}. Di giorno il forziere tintinna e basta.`;
+      if (fits(n) < 1) return `Stasera solo buonanotte: nel forziere ci sono ${n} gemme, per un pezzo ne servono ${TANA_MIN} (ne mancano ${TANA_MIN - n}).`;
+      return 'Stasera solo buonanotte: le gemme vinte oggi diventano pezzi da domani sera.';
     },
     /* ripristino del tesoro (gemme e tana) dal file di "Manda i dati".
        Restituisce null se il file non va bene, altrimenti un riassunto e la funzione per applicarlo. */

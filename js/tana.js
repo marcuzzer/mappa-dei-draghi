@@ -1,7 +1,11 @@
 /* La tana del cucciolo: la casetta di partenza della mappa.
    Dentro, il cucciolo incastona le gemme del forziere negli oggetti del mito greco,
    al ritmo del respiro del papà drago. Gli oggetti finiti stanno appesi alla parete, come un diario.
-   Due modi: 'scene' (si arriva dal forziere con gemme da incastonare) e 'visit' (si entra dalla casetta). */
+   Modi: 'scene' (si arriva dal forziere con gemme da incastonare), 'visit' (si entra dalla casetta)
+   e 'goodnight' (la sera senza pezzi: papà e cucciolo si addormentano, 3 secondi).
+   Dal 20/12 la scena dei pezzi è la sera, a torce spente: finita la scena, la tana si fa notte.
+   Di notte la tana si visita: dentro dormono, le voci sono più piane, l'oggetto sul banco resta in ombra;
+   dopo circa 60 secondi il cucciolo sbadiglia e si torna alla mappa. */
 (function () {
   const COLORS = ['#4FB6E8', '#E8508A', '#5FCB7A', '#B07BE8', '#F2B632'];
   const SILVER = '#C9C9D6', SILVER_DK = '#8C8C9C';
@@ -167,6 +171,8 @@
 #tana-root { position:absolute; inset:0; background:#E8D6AE; }
 #tana-root .corner { top: calc(16px + env(safe-area-inset-top)); left: calc(16px + env(safe-area-inset-left)); width: 80px; height: 80px; }
 #tana-root .corner.hide { display:none; }
+#tana-root .tz { animation: tz 2.4s ease-in-out infinite; } #tana-root .tz2 { animation-delay: .8s; }
+@keyframes tz { 0%,100% { opacity:.2; transform: translateY(0); } 50% { opacity:1; transform: translateY(-8px); } }
 #tana-root .wallObj, #tana-root .sagoma { cursor:pointer; }
 .ghosts { opacity:.55; }
 .ghosts * { fill:none; stroke:#A8A2BA; stroke-width:3px; }
@@ -180,6 +186,8 @@
     exhale(d) { Sound.tone('sine', 112, 98, d, 0.1); Sound.noise(d * 0.8, 'lowpass', 420, 1, 0.05, 0.15); },
     chord(n) { [n[0], n[2], n[4]].forEach((f, i) => Sound.tone('triangle', f, f, 1.3, 0.08, i * 0.03)); },
     mmm() { Sound.tone('sine', 150, 130, 0.7, 0.12); },
+    lullaby() { [N.mi5, N.do5, N.re5, N.sol4].forEach((f, i) => Sound.tone('sine', f, f, 0.6, 0.07, i * 0.5)); },
+    yawn() { Sound.tone('sine', 420, 230, 0.9, 0.08); },
     tup() { Sound.tone('sine', 320, 180, 0.14, 0.2); },
     pop() { Sound.tone('sine', 420, 880, 0.1, 0.14); },
     phrase(n, beat) { n.forEach((f, i) => Sound.tone('triangle', f, f, beat + 0.15, 0.16, i * beat)); },
@@ -368,9 +376,14 @@
     }
     const t = Store.tana();
     const made = opts.made && opts.made.colors ? opts.made : null;
+    const night = !!(window.Games && Games.day().night);
     state = {
       mode: opts.mode === 'scene' && made ? 'scene' : 'visit',
-      kind: opts.kind, made, replay: !!opts.replay,
+      night,                                                // di notte: dentro si dorme
+      // quando comincia ad addormentarsi: la buonanotte subito, la scena della sera alla fine; in visita notturna è già notte
+      sleepAt: opts.mode === 'goodnight' ? 0.6 : null, asleep: night && opts.mode !== 'scene' && opts.mode !== 'goodnight',
+      goodnight: opts.mode === 'goodnight', nightStart: null,
+      kind: opts.kind, made, replay: !!opts.replay, evening: !!opts.evening,
       before: Math.max(0, t.objects.length - (made && made.finale ? 1 : 0)),   // l'oggetto finito è già salvato
       t: 0, speed: 1, last: 0, fired: {}, busy: false,
       tapAt: opts.tapAt || performance.now(), visitStart: Date.now(),
@@ -380,7 +393,7 @@
 
     container.innerHTML = `<div id="tana-root">
       <svg class="stage" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet">${sceneSVG(t.objects)}</svg>
-      <button class="kid-btn corner${state.mode === 'scene' ? ' hide' : ''}" aria-label="Mappa">${ICON_MAP}</button>
+      <button class="kid-btn corner${state.mode === 'scene' || state.goodnight ? ' hide' : ''}" aria-label="Mappa">${ICON_MAP}</button>
     </div>`;
     root = container.querySelector('#tana-root');
     svg = root.querySelector('svg');
@@ -388,8 +401,10 @@
       iris: svg.querySelector('#irisHole'), dad: svg.querySelector('.dadBody'), dadHead: svg.querySelector('.dadHead'),
       dadEyes: svg.querySelector('.dadEyes'), vapor: svg.querySelector('.vapor'), cub: svg.querySelector('.cubHop'),
       cubArm: svg.querySelector('.cubArm'), bowl: svg.querySelector('.bowlGems'), fly: svg.querySelector('.flyLayer'),
-      stage: svg.querySelector('.stageObj'), wall: svg.querySelector('.wall')
+      stage: svg.querySelector('.stageObj'), wall: svg.querySelector('.wall'),
+      nightL: svg.querySelector('.nightLayer'), cubShut: svg.querySelector('.cubEyeShut')
     };
+    if (state.asleep) { state.nightStart = Date.now(); setSleep(1); }
     root.querySelector('.corner').addEventListener('click', leave);
     svg.addEventListener('pointerdown', onDown);
     if (state.mode === 'scene') buildScene();
@@ -458,9 +473,21 @@
         <path d="M10,-88 l4,-14 l8,12 z" fill="#F2C46D"/><path d="M24,-90 l6,-14 l6,14 z" fill="#F2C46D"/>
         <circle cx="28" cy="-72" r="8" fill="#fff"/><circle cx="31" cy="-72" r="4.5" fill="#2B2440"/><circle cx="32.5" cy="-74" r="1.6" fill="#fff"/>
         <path d="M38,-54 q6,4 12,0" fill="none" stroke="#2E5E2B" stroke-width="2.5" stroke-linecap="round"/>
+        <g class="cubEyeShut" style="display:none"><circle cx="28" cy="-72" r="9" fill="#5FAF5A"/><path d="M21,-71 q7,5 14,0" fill="none" stroke="#2E5E2B" stroke-width="2.5" stroke-linecap="round"/></g>
         <circle cx="36" cy="-57" r="7" fill="#8FD07F"/>
         <g class="cubArm" transform="rotate(0 16 -40)"><path d="M14,-40 C30,-44 40,-46 52,-50" fill="none" stroke="#5FAF5A" stroke-width="9" stroke-linecap="round"/><circle cx="53" cy="-50" r="6" fill="#4C9A48"/></g>
       </g></g></g>
+      <!-- la notte: penombra, luna nella porta, zeta sopra papà e cucciolo -->
+      <g class="nightLayer" opacity="0" pointer-events="none">
+        <rect width="1200" height="800" fill="#1E2346" opacity=".45"/>
+        <circle cx="${DOOR.x}" cy="${DOOR.y}" r="78" fill="#2B3566"/>
+        <path d="M${DOOR.x + 18},${DOOR.y - 40} a34,34 0 1 0 0,64 a26,26 0 1 1 0,-64 Z" fill="#FFF3B8"/>
+        <circle cx="${DOOR.x - 40}" cy="${DOOR.y - 30}" r="3" fill="#FFF3B8"/><circle cx="${DOOR.x + 40}" cy="${DOOR.y + 36}" r="2.5" fill="#FFF3B8"/>
+        <g fill="#fff" font-weight="800" font-family="Avenir Next, Nunito, sans-serif">
+          <text class="tz" x="420" y="600" font-size="34">z</text><text class="tz tz2" x="448" y="566" font-size="46">Z</text>
+          <text class="tz" x="1010" y="470" font-size="28">z</text><text class="tz tz2" x="1034" y="440" font-size="38">Z</text>
+        </g>
+      </g>
       <g class="flyLayer"></g>
       <rect class="irisCover" width="1200" height="800" fill="#2B2440" mask="url(#irisMask)"/>`;
   }
@@ -482,7 +509,9 @@
   /* l'oggetto in costruzione, sempre sul banco (in visita) */
   function drawSagoma() {
     const cur = Store.tana().current;
-    state.els.stage.innerHTML = cur ? `<g class="sagoma" transform="translate(${STAGE.x},${STAGE.y})"><rect x="-150" y="-190" width="300" height="370" fill="transparent"/>${objectSVG2(asPieces(cur), {})}</g>` : '';
+    // di notte l'oggetto in costruzione resta in ombra e non suona: niente che ricordi quanto manca
+    const dim = state.night ? ' style="opacity:.3"' : '';
+    state.els.stage.innerHTML = cur ? `<g class="sagoma${state.night ? ' asleep' : ''}"${dim} transform="translate(${STAGE.x},${STAGE.y})"><rect x="-150" y="-190" width="300" height="370" fill="transparent"/>${objectSVG2(asPieces(cur), {})}</g>` : '';
   }
 
   function buildScene() {
@@ -522,8 +551,9 @@
       }
       return 0;
     }
-    // a riposo: un respiro lento ogni 4 secondi
-    const k = (t % 4) / 4;
+    // a riposo: un respiro lento ogni 4 secondi (nel sonno ogni 6)
+    const per = state.asleep ? 6 : 4;
+    const k = (t % per) / per;
     return k < 0.35 ? ease(k / 0.35) : 1 - ease((k - 0.35) / 0.65);
   }
 
@@ -542,7 +572,40 @@
     E.dad.setAttribute('transform', `translate(150,800) scale(1,${(1 + 0.05 * b).toFixed(3)}) translate(-150,-800)`);
     E.dadHead.setAttribute('transform', `translate(360,${f1(676 - 8 * b)})`);
     if (state.mode === 'scene' && !state.ended) updateScene(t);
+    // addormentarsi: la luce cala, si chiudono gli occhi, ninna nanna
+    if (state.sleepAt !== null && !state.asleep) {
+      const k = ease(win(t, state.sleepAt, state.sleepAt + 2.2));
+      setSleep(k);
+      if (t >= state.sleepAt) once('lullaby', () => S.lullaby());
+      if (k >= 1) {
+        state.asleep = true;
+        state.nightStart = Date.now();
+        root.querySelector('.corner').classList.remove('hide');
+      }
+    }
+    // dopo circa un minuto di notte il cucciolo sbadiglia e si torna alla mappa
+    if (state.asleep && state.nightStart && Date.now() - state.nightStart > 60000 && !state.busy) once('yawn', () => {
+      state.busy = true;
+      S.yawn();
+      E.cubShut.style.display = 'none';
+      later(() => { E.cubShut.style.display = ''; }, 900);
+      later(() => leave(), 1800);
+    });
     raf = requestAnimationFrame(loop);
+  }
+
+  // 0 = giorno, 1 = notte piena
+  function setSleep(k) {
+    const E = state.els;
+    E.nightL.setAttribute('opacity', k.toFixed(2));
+    const shut = k > 0.5;
+    E.dadEyes.querySelector('.eyeOpen').style.display = shut ? 'none' : '';
+    E.dadEyes.querySelector('.eyeShut').style.display = shut ? '' : 'none';
+    E.cubShut.style.display = shut ? '' : 'none';
+    E.cub.setAttribute('transform', `translate(0,${f1(10 * k)}) rotate(${f1(7 * k)})`);
+    const sag = E.stage.querySelector('.sagoma');
+    if (sag) sag.style.opacity = (1 - 0.7 * k).toFixed(2);
+    if (k > 0) state.night = true;
   }
 
   function once(key, fn) { if (!state.fired[key]) { state.fired[key] = true; fn(); } }
@@ -689,6 +752,8 @@
     state.mode = 'visit';
     state.visitStart = Date.now();
     state.afterScene = true;
+    // la sera: finita la scena, papà e cucciolo si addormentano; il bottone mappa torna quando dormono
+    if (state.evening) { state.sleepAt = state.t + 0.4; return; }
     root.querySelector('.corner').classList.remove('hide');
   }
 
@@ -701,8 +766,10 @@
       return;
     }
     if (state.busy) return;   // un oggetto alla volta: i tocchi in più non si mettono in fila
+    if (state.sleepAt !== null && !state.asleep) return;   // mentre si addormentano non si tocca niente
     const obj = e.target.closest('.wallObj');
     if (obj) { playObject(+obj.dataset.i, obj); return; }
+    if (state.night) return;   // di notte suonano solo gli oggetti appesi: papà e cucciolo dormono
     if (e.target.closest('.sagoma')) { playSagoma(); return; }
     if (e.target.closest('.dadWrap')) { dadBlink(); return; }
     if (e.target.closest('.cubHop')) { cubHop(); return; }
@@ -773,7 +840,7 @@
     // la voce: la frase due volte, le gemme brillano in ordine
     later(() => {
       for (let j = 0; j < 10; j++) {
-        Sound.tone('triangle', notes[j % 5], notes[j % 5], 0.3, 0.16, j * beat / 1000);
+        Sound.tone('triangle', notes[j % 5], notes[j % 5], 0.3, state.night ? 0.07 : 0.16, j * beat / 1000);
         later(() => {
           if (o.v === 2) { glowPiece(piece, j % 5); return; }
           const sl = piece.querySelector(`.slot[data-i="${j}"] .gemIn`);
@@ -787,7 +854,7 @@
     if (!state) return;
     if (state.mode === 'visit') {
       Store.tanaVisit({ date: new Date(state.visitStart).toISOString(), seconds: Math.round((Date.now() - state.visitStart) / 1000),
-        beforePlay: state.beforePlay, afterScene: !!state.afterScene });
+        beforePlay: state.beforePlay, afterScene: !!state.afterScene, night: !!state.night, goodnight: state.goodnight || undefined });
     }
     unmount();
     onExit();

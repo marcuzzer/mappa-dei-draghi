@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '19/12/2026, sera';
+  const VERSION = '20/12/2026';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
@@ -12,6 +12,15 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '20/12', title: 'La tana la sera',
+      text: 'La scena dei pezzi è diventata l\'ultima della giornata. Quando le torce sono finite, sul forziere compare il fiocco: il bambino lo tocca, il cucciolo fa i pezzi pronti e poi papà e cucciolo si addormentano. Se non ci sono pezzi pronti, solo la buonanotte (3 secondi). I pezzi si contano con le gemme fino a ieri: nessuna partita di oggi "fa" il pezzo di stasera. Il traguardo (quinto pezzo) lo avviate voi tenendo premuto il forziere 1,5 secondi; un tocco breve dà solo la buonanotte e il traguardo passa alla sera dopo. Se la sera salta, la scena si vede la mattina dopo, prima della prima partita. Di notte la tana si visita: dentro dormono, dopo un minuto il cucciolo riporta alla mappa. Nell\'area genitori, sezione della tana: "Buonanotte: chiudi la giornata adesso" per i giorni in cui non finisce le torce.',
+      try: [
+        { label: 'Sera con un pezzo', tana: 'primo-pezzo', go: 'map', hint: 'Sulla mappa, a torce spente, toccate il forziere con il fiocco. Finita la scena, toccate la casetta per entrare nella tana di notte.' },
+        { label: 'Sera senza pezzi', tana: 'buonanotte', go: 'map' },
+        { label: 'Traguardo di sera', tana: 'traguardo', go: 'map', hint: 'Per il traguardo tenete premuto il forziere 1,5 secondi; con un tocco breve si vede solo la buonanotte.' }
+      ]
+    },
     {
       date: '19/12', title: 'Il ponte di Iride (ancora nella nebbia)',
       text: 'Il terzo gioco, per tenere a mente una strada. La farfalla di Iride mostra su quali pietre saltare, il cucciolo le rifà nello stesso ordine; all\'arrivo i colori delle pietre diventano un arcobaleno. Per il bambino resta nella nebbia: si apre da solo quando le sue partite lo dicono (vedi "Il ponte della memoria: quando si apre", più sotto), oppure con "Apri adesso". Le prove qui sotto sono sulla copia di debug.',
@@ -32,7 +41,7 @@
       text: 'Ogni oggetto della tana ha 5 pezzi da 10 gemme. Sul banco c\'è l\'oggetto in costruzione; ogni pezzo aggiunge una nota. Il quinto arriva sempre da solo, con la scena del traguardo. Le frasi da dire stanno nella sezione della tana, qui sotto.',
       try: [
         { label: 'Primo pezzo dei sandali', tana: 'primo-pezzo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
-        { label: 'Il traguardo (quinto pezzo)', tana: 'traguardo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
+        { label: 'Il traguardo (quinto pezzo)', tana: 'traguardo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco (per il traguardo tenetelo premuto 1,5 secondi).' },
         { label: 'Il suo prossimo pezzo', tana: 'prossimo', go: 'map', hint: '"Il suo prossimo pezzo" parte dalla tana vera del bambino (che non cambia) e aggiunge le gemme che mancano, se mancano: è la scena che vedrà quando avrà le gemme.' }
       ]
     },

@@ -69,7 +69,9 @@
       const st = document.createElement('style'); st.id = 'css-home'; st.textContent = CSS; document.head.appendChild(st);
     }
     const dv = Store.dayOf('verde'), dl = Store.dayOf('lilla');
-    const night = dv.night && dl.night;
+    // il cucciolo resta sveglio finché non ha fatto la sera della tana (il fiocco sul forziere)
+    const vEve = Store.eveningOpen('verde');
+    const night = dv.night && dl.night && !vEve;
     let planks = '';
     for (let i = 1; i < 9; i++) planks += `<line x1="${i * 140}" y1="690" x2="${i * 140 - 40}" y2="800" stroke="#9A6B43" stroke-width="3"/>`;
     container.innerHTML = `<div id="home-root"${night ? ' class="night"' : ''}>
@@ -102,9 +104,9 @@
             <path d="M-40,-12 q14,10 28,0 M12,-12 q14,10 28,0" fill="none" stroke="#5A1E12" stroke-width="5" stroke-linecap="round"/>
           </g>
         </g>${zzz(680, 520)}</g>
-        ${kidSVG('verde', !dv.night)}
+        ${kidSVG('verde', !dv.night || vEve)}
         ${kidSVG('lilla', !dl.night)}
-        ${wingSVG('verde', dv.night)}${wingSVG('lilla', dl.night)}
+        ${wingSVG('verde', dv.night && !vEve)}${wingSVG('lilla', dl.night)}
         ${night ? '<rect width="1200" height="800" fill="#1E2346" opacity=".35" pointer-events="none"/>' : ''}
       </svg>
       ${Novita.BUTTON}${GEAR}

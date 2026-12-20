@@ -14,7 +14,8 @@
   function openMap() {
     Store.refreshMode();   // la modalità prova scade da sola: si ricontrolla qui, mai a metà partita
     // in due: chi ha finito le partite di oggi torna alla casetta a dormire
-    if (Store.twoPlayers() && Store.dayOf(Store.profile()).night) { openHome(); return; }
+    // (il cucciolo prima passa dal forziere, se la sera della tana non è ancora fatta)
+    if (Store.twoPlayers() && Store.dayOf(Store.profile()).night && !Store.eveningOpen(Store.profile())) { openHome(); return; }
     screens.game.innerHTML = '';
     MapScreen.render(screens.map, openGame, openParents, openTana, Store.twoPlayers() ? openHome : null);
     show('map');
