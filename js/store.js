@@ -100,6 +100,7 @@
   const newCurrent = t => ({ type: t.objects.length % 8, round: Math.floor(t.objects.length / 8), pieces: [], start: new Date().toISOString() });
   const piecesOf = t => (t.current ? t.current.pieces.length : 0);
   const fits = n => Math.max(0, Math.floor((n - 24) / 10));   // pezzi possibili lasciando 24 gemme
+  const PER_EVENING = 3;   // al massimo 3 pezzi a scena (20/12): la chiusura resta breve
 
   const okColors = c => Array.isArray(c) && c.length === 10 && c.every(x => /^#[0-9A-Fa-f]{6}$/.test(x));
   const str40 = x => (typeof x === 'string' ? x.slice(0, 40) : '');
@@ -352,17 +353,18 @@
     tanaFirstDone() { return !!tanaOf(load()).firstSeen; },
     tanaPrepared() { return (tanaOf(load()).prepUntil || 0) > Date.now(); },
     tanaPrepare() { tanaOf(load()).prepUntil = Date.now() + PREP_MIN * 60000; save(); },
-    /* pezzi pronti: si contano una volta al giorno, alla prima apertura della mappa,
-       così le gemme vinte oggi diventano pezzi da domani (dal 20/12 la scena è la sera, a torce spente).
-       Se ieri sera la scena dei pezzi non è stata vista, stamattina si può vedere prima della prima partita. */
+    /* dal 20/12 la scena è la sera, a torce spente: il cucciolo raccoglie le gemme a decine, anche quelle di oggi,
+       finché sul coperchio ne restano 24 (sul prato meno di 10), al massimo 3 pezzi; il quinto sempre da solo.
+       ready: i pezzi che si possono ancora fare oggi (si azzera a ogni giorno nuovo, alla prima apertura).
+       Se ieri la sera non è stata vista e ci sono pezzi da fare, stamattina si vede prima della prima partita. */
     tanaDaily() {
       if (profile !== 'verde') return;   // per ora la tana è solo del cucciolo
       const s = load(), t = tanaOf(s), d = today();
       if (t.readyDate === d) return;
-      const missed = !!(t.firstSeen && t.readyDate && (t.ready || 0) > 0 && t.eveningDate !== t.readyDate);
+      const missed = !!(t.firstSeen && t.readyDate && t.eveningDate !== t.readyDate && fits(chestOf(s)) > 0);
       t.readyDate = d;
-      t.ready = t.firstSeen ? Math.min(2, fits(chestOf(s))) : 0;
-      t.carry = missed && t.ready > 0 ? d : null;
+      t.ready = t.firstSeen ? PER_EVENING : 0;
+      t.carry = missed ? d : null;
       save();
     },
     /* cosa succede toccando il forziere adesso: null (solo un tintinnio) oppure la scena.
@@ -381,11 +383,12 @@
       const morning = !night && t.carry === d && doneOf(s) === 0;   // la sera di ieri saltata
       if (night && t.eveningDate === d) return null;                 // la sera è già fatta: non si riapre
       if (!night && !morning) return null;
-      let c = t.readyDate === d ? Math.min(t.ready || 0, fits(n)) : 0;
-      if (c <= 0) return night ? { kind: 'goodnight', count: 0, evening: true } : null;
+      let c = Math.min(t.readyDate === d ? (t.ready || 0) : PER_EVENING, PER_EVENING, fits(n));
       const have = piecesOf(t);
-      if (have >= 3) c = 1;   // il quinto pezzo arriva sempre da solo: il traguardo ha la mattina tutta per sé
-      const finale = have + c >= 5, intro = !t.current;
+      // il quinto pezzo arriva sempre da solo: prima ci si ferma al quarto, il traguardo è la scena dopo
+      if (c > 0) c = have >= 4 ? 1 : Math.min(c, 4 - have);
+      if (c <= 0) return night ? { kind: 'goodnight', count: 0, evening: true } : null;
+      const finale = have >= 4, intro = !t.current;
       // il primo pezzo di un oggetto nuovo e il primo giorno della regola nuova hanno sempre la scena normale
       const kind = finale ? 'finale' : (intro || have === 0 || t.seenDays.length < 3) ? 'normal' : 'short';
       return { kind, count: c, finale, intro, evening: night };
@@ -406,7 +409,7 @@
         made.finale = true;
         made.next = { type: t.current.type, round: t.current.round, pieces: [] };
       }
-      if (made.finale) t.ready = 0;   // il giorno del traguardo si fa un pezzo solo: le gemme in più aspettano domani
+      if (made.finale) t.ready = 0;   // il traguardo chiude la giornata della tana: le gemme in più aspettano la sera dopo
       t.ready = Math.max(0, (t.ready || 0) - made.colors.length);
       if (!t.firstSeen) t.ready = 0;
       t.lastScene = now;
@@ -516,14 +519,16 @@
       const p = window.Store.tanaPending();
       if (p && p.kind === 'goodnight') return 'Torce spente: sul forziere c\'è il fiocco. Oggi non ci sono pezzi pronti: toccandolo, papà e cucciolo vanno a dormire (3 secondi).';
       if (p && p.kind === 'finale') return `${night ? 'Stasera' : 'Stamattina'} c'è il traguardo: tenete premuto voi il forziere per 1,5 secondi, con il bambino accanto. Se il bambino lo tocca da solo, solo buonanotte: il traguardo passa alla sera dopo.`;
-      if (p) return `Toccando il forziere parte la scena ${p.kind === 'first' ? 'della prima volta' : p.kind === 'short' ? 'breve' : 'normale'} (${p.count === 1 ? '1 pezzo' : '2 pezzi'})${p.evening ? ', poi papà e cucciolo si addormentano' : p.kind === 'first' ? '' : ': è la scena di ieri sera, che non avevate visto; dopo la prima partita non c\'è più'}.`;
+      if (p) return `Toccando il forziere parte la scena ${p.kind === 'first' ? 'della prima volta' : p.kind === 'short' ? 'breve' : 'normale'} (${p.count === 1 ? '1 pezzo' : p.count + ' pezzi'})${p.evening ? ', poi papà e cucciolo si addormentano' : p.kind === 'first' ? '' : ': è la scena di ieri sera, che non avevate visto; dopo la prima partita non c\'è più'}.`;
       if (!t.firstSeen) return n >= TANA_MIN || piecesOf(t) ? 'Niente scena: la prima volta va preparata dall\'adulto, con "Prepara la prima volta nella tana".'
         : `Niente scena: per la prima volta servono ${TANA_MIN} gemme nel forziere, ne mancano ${TANA_MIN - n}.`;
       if (night) return 'La sera della tana è già fatta: fino a domani niente scene. Toccando la casetta si può entrare nella tana di notte.';
-      const ready = t.readyDate === d ? Math.min(t.ready || 0, fits(n)) : 0;
-      if (ready > 0) return `Stasera, quando le torce sono finite, ${ready === 1 ? 'c\'è un pezzo pronto' : 'ci sono 2 pezzi pronti'}${piecesOf(t) >= 4 ? ' (il traguardo: tenete premuto voi il forziere)' : ''}. Di giorno il forziere tintinna e basta.`;
-      if (fits(n) < 1) return `Stasera solo buonanotte: nel forziere ci sono ${n} gemme, per un pezzo ne servono ${TANA_MIN} (ne mancano ${TANA_MIN - n}).`;
-      return 'Stasera solo buonanotte: le gemme vinte oggi diventano pezzi da domani sera.';
+      const have = piecesOf(t);
+      let ready = Math.min(t.readyDate === d ? (t.ready || 0) : PER_EVENING, PER_EVENING, fits(n));
+      if (ready > 0) ready = have >= 4 ? 1 : Math.min(ready, 4 - have);
+      const lawn = Math.max(0, n - 24);
+      if (ready > 0) return `Con le gemme di adesso (${lawn} sul prato), stasera a torce spente il cucciolo ne raccoglie ${ready * 10}: ${ready === 1 ? 'un pezzo' : ready + ' pezzi'}${have >= 4 ? ', il traguardo (tenete premuto voi il forziere)' : have + ready >= 4 && lawn - ready * 10 >= 10 ? '; il traguardo resta per la sera dopo' : ''}. Le gemme di oggi contano anche loro. Di giorno il forziere tintinna e basta.`;
+      return `Con le gemme di adesso stasera solo buonanotte: sul prato ce ne sono ${lawn}, per un pezzo ne servono 10.`;
     },
     /* ripristino del tesoro (gemme e tana) dal file di "Manda i dati".
        Restituisce null se il file non va bene, altrimenti un riassunto e la funzione per applicarlo. */

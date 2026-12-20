@@ -354,12 +354,15 @@
         P.segs = [{ fills: seq(d + 1.1, 0.18), sets: seq(d + 4.2, 0.06), clac: d + 4.9 }];
         P.phrase = d + 5.3;
       } else {
+        // dal secondo pezzo le gemme entrano più in fretta: con 3 pezzi la scena resta intorno ai 10 secondi
+        let o = d;
         for (let k = 0; k < n; k++) {
-          const o = d + k * 3.4;
-          P.breaths.push([o, o + 0.8, o + 2.4], [o + 2.4, o + 2.8, o + 3.4]);
-          P.segs.push({ fills: seq(o + 0.85, 0.15), sets: seq(o + 2.8, 0.05), clac: o + 3.35 });
+          const dur = k === 0 ? 3.4 : 2.0, f = dur / 3.4;
+          P.breaths.push([o, o + 0.8 * f, o + 2.4 * f], [o + 2.4 * f, o + 2.8 * f, o + dur]);
+          P.segs.push({ fills: seq(o + 0.85 * f, 0.15 * f), sets: seq(o + 2.8 * f, 0.05 * f), clac: o + 3.35 * f });
+          o += dur;
         }
-        P.phrase = d + n * 3.4 + 0.1;
+        P.phrase = o + 0.1;
       }
       P.end = P.phrase + made.to * P.beat + 0.5;
     }
@@ -524,7 +527,7 @@
     let bowl = '';
     M.colors.forEach((cols, k) => cols.forEach((c, i) => {
       const n = k * 10 + i, row = Math.floor(n / 5) % 2, col = n % 5;
-      const bx = BOWL.x - 40 + col * 20 + (k ? 6 : 0), by = BOWL.y - 12 - row * 14 - k * 4;
+      const bx = BOWL.x - 40 + col * 20 + k * 6, by = BOWL.y - 12 - row * 14 - k * 4;
       bowl += `<g class="bg" data-k="${k}" data-i="${i}" data-bx="${bx}" data-by="${by}" transform="translate(${DOOR.x},${DOOR.y})">${gemPoly(9, c)}</g>`;
     }));
     E.bowl.innerHTML = bowl;

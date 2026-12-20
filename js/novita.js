@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '20/12/2026';
+  const VERSION = '20/12/2026, sera';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
@@ -12,6 +12,13 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '20/12', title: 'Le gemme a decine',
+      text: 'Alla scena della sera il cucciolo raccoglie le gemme del prato a decine, anche quelle vinte oggi: sul coperchio ne restano 24, sul prato meno di 10. Al massimo 3 pezzi a sera; dal secondo pezzo le gemme entrano più in fretta, la scena dura al massimo 10 secondi circa. Il quinto pezzo resta da solo: se la raccolta ci arriverebbe, ci si ferma al quarto e il traguardo è la sera dopo (tenendo premuto il forziere). Nella sezione della tana la riga azzurra dice quante ne raccoglierà stasera.',
+      try: [
+        { label: 'Sera con il suo prato', tana: 'prossimo', go: 'map', hint: '"Sera con il suo prato" parte dalle gemme e dalla tana vere del bambino (che non cambiano), a torce spente: toccate il forziere con il fiocco.' }
+      ]
+    },
     {
       date: '20/12', title: 'La tana la sera',
       text: 'La scena dei pezzi è diventata l\'ultima della giornata. Quando le torce sono finite, sul forziere compare il fiocco: il bambino lo tocca, il cucciolo fa i pezzi pronti e poi papà e cucciolo si addormentano. Se non ci sono pezzi pronti, solo la buonanotte (3 secondi). I pezzi si contano con le gemme fino a ieri: nessuna partita di oggi "fa" il pezzo di stasera. Il traguardo (quinto pezzo) lo avviate voi tenendo premuto il forziere 1,5 secondi; un tocco breve dà solo la buonanotte e il traguardo passa alla sera dopo. Se la sera salta, la scena si vede la mattina dopo, prima della prima partita. Di notte la tana si visita: dentro dormono, dopo un minuto il cucciolo riporta alla mappa. Nell\'area genitori, sezione della tana: "Buonanotte: chiudi la giornata adesso" per i giorni in cui non finisce le torce.',
