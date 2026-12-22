@@ -401,7 +401,10 @@
       }
     });
     const tDay = container.querySelector('.test-day');
-    if (tDay) tDay.addEventListener('click', () => { Store.debugNextDay(); Store.tanaDebugRecount(); rerender(); });
+    if (tDay) tDay.addEventListener('click', () => {
+      Store.debugNextDay(); Store.tanaDebugRecount();
+      onClose();   // si esce subito dall'area genitori: la mappa è già alla mattina dopo
+    });
     const tGems = container.querySelector('.test-gems');
     if (tGems) tGems.addEventListener('click', () => { Store.addGems(10); Store.tanaDebugRecount(); rerender(); });
     const tTwo = container.querySelector('.test-two');

@@ -468,7 +468,7 @@
       save();
     },
     /* debug, per le novità: prepara la tana del cucciolo di debug per vedere subito una scena.
-       'primo-pezzo': lira vecchia appesa e gemme per un pezzo dei sandali; 'traguardo': sandali a 4 pezzi e gemme per il quinto;
+       'primo-pezzo': lira vecchia appesa e gemme per un pezzo dei sandali; 'traguardo': l'oggetto vero del bambino a 4 pezzi (o i sandali) e gemme per il quinto;
        'prima-volta': tana vuota e gemme per la prima scena; 'prossimo': gemme e tana del profilo vero del cucciolo,
        con le gemme che mancano (se mancano) per vedere subito la sua prossima scena.
        Le torce di oggi sono già spente (la scena dei pezzi è la sera); per la prima volta tornano accese.
@@ -486,9 +486,23 @@
         s.tana = { objects: [lira], current: null, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
         s.gems = 10 + TANA_MIN;
       } else if (kind === 'traguardo') {
-        const pieces = [0, 1, 2, 3].map(k => ({ colors: cols(k + 1), date: now }));
-        s.tana = { objects: [lira], current: { type: 1, round: 0, pieces, start: now }, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
-        s.gems = 10 + 40 + TANA_MIN;
+        // l'oggetto vero del bambino (se ne ha uno sul banco) portato a 4 pezzi; altrimenti i sandali
+        let real = null;
+        try { real = JSON.parse(localStorage.getItem(KEY)); } catch (e) { real = null; }
+        const rt = real && real.tana && typeof real.tana === 'object' ? JSON.parse(JSON.stringify(real.tana)) : null;
+        if (rt && rt.current && Array.isArray(rt.current.pieces)) {
+          const ps = rt.current.pieces.slice(0, 4);
+          while (ps.length < 4) ps.push({ colors: cols(ps.length + 1), date: now });
+          rt.current.pieces = ps;
+          s.tana = Object.assign(rt, { seenDays: rt.seenDays && rt.seenDays.length ? rt.seenDays : seen, firstSeen: rt.firstSeen || now,
+            readyDate: null, eveningDate: null, carry: null, prepUntil: 0 });
+          s.gems = 0;
+          s.gems = usedOf(tanaOf(s)) + TANA_MIN;   // sul prato le gemme per il quinto pezzo
+        } else {
+          const pieces = [0, 1, 2, 3].map(k => ({ colors: cols(k + 1), date: now }));
+          s.tana = { objects: [lira], current: { type: 1, round: 0, pieces, start: now }, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
+          s.gems = 10 + 40 + TANA_MIN;
+        }
       } else if (kind === 'prima-volta') {
         s.tana = { objects: [], current: null, seenDays: [], visits: [], prepUntil: Date.now() + PREP_MIN * 60000 };
         s.gems = TANA_MIN;

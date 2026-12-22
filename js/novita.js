@@ -14,7 +14,7 @@
   const LIST = [
     {
       date: '22/12', title: 'Il traguardo parte con un tocco',
-      text: 'Il traguardo (quinto pezzo) non chiede più di tenere premuto il forziere: la sera, a torce spente, basta il tocco del bambino sul fiocco, come per gli altri pezzi. Prima un tocco breve dava solo la buonanotte e il traguardo slittava alla sera dopo. Se potete, state accanto al bambino in quel momento, ma non serve fare niente.',
+      text: 'Il traguardo (quinto pezzo) non chiede più di tenere premuto il forziere: la sera, a torce spente, basta il tocco del bambino sul fiocco, come per gli altri pezzi. Prima un tocco breve dava solo la buonanotte e il traguardo slittava alla sera dopo. Se potete, state accanto al bambino in quel momento, ma non serve fare niente. In debug: "Traguardo di sera" usa l\'oggetto vero del bambino portato a 4 pezzi; "Simula: domani mattina" chiude l\'area genitori e porta subito alla mappa del giorno dopo.',
       try: [
         { label: 'Traguardo di sera', tana: 'traguardo', go: 'map', hint: 'Sulla mappa, a torce spente, toccate il forziere con il fiocco.' }
       ]
