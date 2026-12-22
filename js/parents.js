@@ -113,10 +113,25 @@
 
   /* frasi per l'adulto sullo schermo dei giochi */
   function tipsSection() {
-    const on = Store.tipsOn();
+    const on = Store.tipsOn(), test = Store.isTest(), lilla = Store.profile() === 'lilla';
+    const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    // i giochi che hanno l'elenco delle frasi si possono regolare frase per frase (per ora il vulcano)
+    const list = Games.all().filter(d => d.tips && d.tips.length && Games.landOf(d.id));
     return `<h2>Frasi per voi sullo schermo</h2>
       <div class="row"><div class="choice" data-tips><button data-on="1" class="${on ? 'on' : ''}">Accese</button><button data-on="0" class="${on ? '' : 'on'}">Spente</button></div></div>
-      <p class="muted" style="font-size:14px">Ogni tanto, in basso, una riga "Per voi:" vi suggerisce una frase da dire o una cosa da evitare. Compare solo quando il bambino non deve guardare il drago: prima di premere play (sparisce al tocco), alla festa e al solletico finali, nella nanna. Mai durante la partita. Al massimo una per partita, e ognuna solo le prime volte. Se chiede cosa c'è scritto: «È un bigliettino per i grandi.» Tutte le frasi sono nelle istruzioni di ogni gioco.</p>`;
+      <p class="muted" style="font-size:14px">Ogni tanto, in basso, una riga "Per voi:" vi suggerisce una frase da dire o una cosa da evitare. Compare solo quando il bambino non deve guardare il gioco: prima di premere play (sparisce al tocco), alla fine della partita, nella nanna. Mai durante la partita. Al massimo una per partita, e ognuna solo le prime volte. Se chiede cosa c'è scritto: «È un bigliettino per i grandi.» Tutte le frasi sono nelle istruzioni di ogni gioco.</p>
+      ${list.map(d => {
+        const seen = Store.game(d.id).tips || {};
+        return `<p style="margin-top:14px"><b>${esc(d.title)}: frase per frase</b>${on ? '' : ' <span class="muted">(adesso sono spente tutte, qui sopra)</span>'}</p>
+        ${d.tips.map(t => `<div class="row tipRow" style="align-items:flex-start;flex-wrap:nowrap">
+          <label class="switch" style="flex:none"><input type="checkbox" data-tipon="${d.id}.${t.key}" ${Store.tipOn(d.id, t.key) ? 'checked' : ''}><span class="slider"></span></label>
+          <div style="flex:1"><div>${esc(t.text(lilla))}</div><div class="muted" style="font-size:14px">${esc(t.when)} Vista finora: ${Math.min(seen[t.key] || 0, t.max)} volte su ${t.max}.</div></div>
+          ${test ? `<button data-tiptry="${d.id}.${t.key}" style="flex:none">Prova</button>` : ''}</div>`).join('')}`;
+      }).join('')}
+      ${list.length ? (test
+        ? `<div class="row" style="margin-top:12px"><button class="primary tips-export">Esporta la configurazione nel profilo vero</button></div>
+      <p class="muted" style="font-size:14px">Qui in debug gli interruttori cambiano solo la copia. "Prova" apre il gioco e fa vedere quella frase da sola, al suo momento, anche se è spenta o già vista (le frasi di fine partita e della nanna al livello 1, per arrivarci presto; quelle della nanna come ultima partita di oggi). "Esporta" porta nel profilo vero (${esc(NAME[Store.profile()])}) le frasi accese e spente come le vedete qui; le partite e le frasi già viste restano quelle vere. Fuori dal debug gli interruttori cambiano direttamente il profilo vero.</p>`
+        : '<p class="muted" style="font-size:14px">Spenta, una frase non compare più; le altre restano. Per vederle una per una prima di decidere: modalità debug, poi "Prova" accanto a ogni frase.</p>') : ''}`;
   }
 
   /* partite al giorno: un limite unico per tutta la mappa */
@@ -393,6 +408,23 @@
       const b = e.target.closest('button'); if (!b) return;
       Store.setTipsOn(b.dataset.on === '1'); render(container, onClose);
     }));
+    // frasi per voi una per una
+    container.querySelectorAll('[data-tipon]').forEach(c => c.addEventListener('change', () => {
+      const [gid, key] = c.dataset.tipon.split('.');
+      Store.setTipOn(gid, key, c.checked);
+    }));
+    container.querySelectorAll('[data-tiptry]').forEach(b => b.addEventListener('click', () => {
+      const [gid, key] = b.dataset.tiptry.split('.');
+      const d = Games.get(gid), t = d && d.tips.find(x => x.key === key);
+      if (!t) return;
+      const tr = t.try || {};
+      runTry({ game: gid, level: tr.level, dayLimit: tr.dayLimit, set: { tryTip: key } });
+    }));
+    const tExp = container.querySelector('.tips-export');
+    if (tExp) tExp.addEventListener('click', () => {
+      if (!confirm(`Portare nel profilo vero (${NAME[Store.profile()]}) le frasi per voi accese e spente come sono qui in debug?`)) return;
+      alert(Store.exportTips() ? 'Fatto. Fuori dal debug le frasi saranno come le avete scelte qui.' : 'Non è stato possibile: il profilo vero non c\'è o l\'iPad non salva.');
+    });
     container.querySelectorAll('[data-daylimit]').forEach(box => {
       box.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
@@ -461,7 +493,11 @@
     if (tTwo) tTwo.addEventListener('change', () => { Store.debugTwo(tTwo.checked); rerender(); });
     container.querySelector('.share').addEventListener('click', () => shareData());
     container.querySelectorAll('[data-try]').forEach(b => b.addEventListener('click', () => {
-      const [i, j] = b.dataset.try.split('.').map(Number), t = Novita.LIST[i].try[j];
+      const [i, j] = b.dataset.try.split('.').map(Number);
+      runTry(Novita.LIST[i].try[j]);
+    }));
+    /* un bottone "Prova": accende il debug (se è spento), prepara la copia e porta alla scena */
+    function runTry(t) {
       if (!Store.isTest()) {
         if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità debug non è disponibile.'); return; }
       }
@@ -480,7 +516,7 @@
       }
       if (!goTo) { onClose(); return; }
       (t.go === 'home' ? goTo.home : goTo.map)();
-    }));
+    }
     const tClose = container.querySelector('.tana-close');
     if (tClose) tClose.addEventListener('click', () => {
       if (!confirm(`Chiudere la giornata${Store.isTest() ? ' (debug)' : ''}? Le torce rimaste si spengono fino a domani.`)) return;

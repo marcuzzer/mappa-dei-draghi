@@ -431,6 +431,13 @@
 #g-vulcano .bigWrap.show { display:block; animation: vfade 1s ease-out; }
 @keyframes vfade { from { opacity:0; } to { opacity:1; } }
 #g-vulcano #night { transition: opacity 2s; }
+/* frase per l'adulto: in basso, colori smorzati, non si tocca (come nel drago) */
+#g-vulcano .perVoi { position:absolute; left:50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  max-width: 64%; padding: 8px 18px; border-radius: 12px; background: rgba(12,9,22,.72); color: #E6E0F0;
+  font: 400 17px/1.35 -apple-system, system-ui, sans-serif; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity .6s; }
+#g-vulcano .perVoi.show { opacity: 1; }
+#g-vulcano .perVoi i { font-style: normal; color: #A99FC0; margin-right: 8px; }
 `;
 
   const ICON_MAP = `<svg viewBox="0 0 64 64"><path d="M8,14 L24,8 L40,14 L56,8 V50 L40,56 L24,50 L8,56 Z" fill="#FFF7E0" stroke="#2B2440" stroke-width="4" stroke-linejoin="round"/><path d="M24,8 V50 M40,14 V56" stroke="#2B2440" stroke-width="4"/><circle cx="47" cy="28" r="5" fill="#D2553A"/></svg>`;
@@ -477,6 +484,7 @@
       <div class="askBox"><button class="kid-btn easy" aria-label="Ancora una">${ICON_EASY}</button><button class="kid-btn askMap" aria-label="Mappa">${ICON_MAP}</button></div>
       <div class="endBtns"><button class="kid-btn again" aria-label="Ancora">${ICON_AGAIN}</button><button class="kid-btn home" aria-label="Mappa">${ICON_MAP}</button></div>
       <div class="bigWrap"><button class="kid-btn bigMap" aria-label="Mappa">${ICON_MAP}</button></div>
+      <div class="perVoi" aria-hidden="true"></div>
     </div>`;
     root = container.querySelector('#g-vulcano');
     svg = root.querySelector('svg');
@@ -490,7 +498,7 @@
       forge: q('#forge'), forgeDog: q('#forgeDog'),
       tiles: q('#tiles'), handHint: q('#handHint'), handHintInner: q('#handHintInner'), night: q('#night'), knobSparks: q('#knobSparks'),
       startBox: root.querySelector('.startBox'), askBox: root.querySelector('.askBox'),
-      endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap')
+      endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap'), tip: root.querySelector('div.perVoi')
     };
     drawNest(0);
     const lastKind = Games.lastGame(LAND);
@@ -511,10 +519,15 @@
     }
     if (typeof g.level === 'number' && g.level > (g.maxLevel || 0)) { g.maxLevel = g.level; Store.save(); }
     // solo in debug, una volta: i bottoni "Prova" possono scegliere le lave delle gemme 2 e 3 o la gemma doppia alla 2
-    const dbg = Store.isTest() ? { seq: g.trySeq, both: g.tryBoth } : {};
-    if (g.trySeq || g.tryBoth) { delete g.trySeq; delete g.tryBoth; Store.save(); }
+    // e la frase per voi da far vedere in questa partita (bottoni "Prova" accanto a ogni frase)
+    const dbg = Store.isTest() ? { seq: g.trySeq, both: g.tryBoth, tip: g.tryTip } : {};
+    if (g.trySeq || g.tryBoth || g.tryTip) { delete g.trySeq; delete g.tryBoth; delete g.tryTip; Store.save(); }
     state = {
       mode: ds.asleep ? 'night' : 'ready', level: g.level, cfg: cfgFor(g), dbg, first: g.sessions.length === 0 && !Store.skipIntro(), lastKind,
+      lilla: Store.profile() === 'lilla',
+      // frasi per voi: prima partita di vulcano di oggi, prima partita a questo livello (dal 7 al 9)
+      firstToday: ds.landDone === 0, firstAtLevel: g.level >= 7 && g.level <= 9 && atLevel(g).length === 0,
+      tips: [], tipKey: null, tipShown: null, tryTip: dbg.tip || null, loggedDate: null,
       t: START_T, tVis: START_T, leverLocked: true, handleOff: 0, rechargeUntil: 0,
       gemIdx: 0, gems: 0, mold: [3, 6], lava: 'n', prevLava: 'n', moldPos: null,
       shape: 'dragon', shapeChosen: false,
@@ -534,7 +547,8 @@
     els.endBtns.querySelector('.home').addEventListener('click', () => leave());
     root.querySelector('.bigMap').addEventListener('click', () => leave());
     els.endBtns.querySelector('.again').addEventListener('click', () => {
-      Sound.tap(); const c = ctx; unmount(); mount(container, c); startGame();
+      Sound.tap(); const c = ctx; unmount(); mount(container, c);
+      if (!state.tipShown) startGame();   // con una frase per voi resta la schermata di partenza: il tempo di leggerla
     });
     root.querySelector('.start.child').addEventListener('click', () => { Sound.unlock(); startGame(); });
     root.querySelector('.easy').addEventListener('click', () => acceptEasy());
@@ -547,6 +561,80 @@
     svg.addEventListener('contextmenu', e => e.preventDefault());
 
     if (ds.asleep) showAsleep(ds.night);
+    else tip('start');
+  }
+
+  /* ---------------- frasi per l'adulto sullo schermo ----------------
+     Dal 22/12/2026, scelte da neuropsicologo e psicologo (docs/giochi/vulcano/frasi-per-voi-2026-12-22.md).
+     Solo fuori dalla partita: schermata di partenza (sparisce al tocco su play), fine partita (sparisce quando
+     arrivano i bottoni: sulla scelta "ancora o mappa" nessuna voce), nanna. Una per partita; "ultima" e la nanna
+     non contano. Le frasi di partenza (tranne "ultima") solo nella prima partita di vulcano del giorno, così la
+     seconda lascia libera la fine; "stretto" anche nella prima partita a un livello 7-9. Ognuna poche volte, per
+     profilo, e conta solo se è rimasta sullo schermo per intero. Ognuna si può spegnere nell'area genitori.
+     Mai numeri, tacche, la regola della lava, la zampa, la fucina, "nuovo", lodi o rimproveri. */
+  const W = (lilla) => ({ lui: lilla ? 'lei' : 'lui', cucciolo: lilla ? 'la draghina' : 'il cucciolo' });
+  const TIPS = [
+    { key: 'ultima', at: 'start', max: 3, free: true, when: 'Prima di premere play, nell\'ultima partita della giornata.',
+      ok: () => state.lastKind === 'day',
+      text: w => `«Questa è l'ultima partita di oggi: poi ${w.cucciolo} va a nanna.»` },
+    { key: 'ultimaV', at: 'start', max: 3, free: true, when: 'Prima di premere play, nell\'ultima partita di vulcano di oggi, se non è l\'ultima della giornata.',
+      ok: () => state.lastKind === 'land',
+      text: () => '«Questa è l\'ultima partita del vulcano, oggi: poi torniamo alla mappa.»' },
+    { key: 'chiedi', at: 'start', max: 2, when: 'Prima di premere play, ai livelli 5 e 6.',
+      ok: () => state.cfg === 5 || state.cfg === 6,
+      text: w => `Quando scende qualcosa nel secchio, chiedete una volta sola, prima che tiri: «Com'è la lava? Allora…». La risposta la trova ${w.lui}.` },
+    { key: 'stretto', at: 'start', max: 3, when: 'Prima di premere play, ai livelli 6-9.',
+      ok: () => state.cfg >= 6 && state.cfg <= 9,
+      text: () => 'Dopo un cambio nel secchio il primo tiro spesso non entra. Se si arrabbia: «Fa arrabbiare quando cambia.»' },
+    { key: 'zitti', at: 'start', max: 3, when: 'Prima di premere play, ai livelli 6-9, dopo la frase «Com\'è la lava?».',
+      ok: () => state.cfg >= 6 && state.cfg <= 9 && (tipN('chiedi') >= 2 || state.level >= 7 || !Store.tipOn(ID, 'chiedi')),
+      text: w => `Quando scende qualcosa nel secchio, silenzio: lo guarda ${w.lui}. Ne parlate alla fine.` },
+    { key: 'leva', at: 'start', max: 2, when: 'Prima di premere play, a tutti i livelli.',
+      ok: () => true,
+      text: w => `Leva e maniglia le usa solo ${w.lui}: non dite dove metterla, guardate con ${w.lui}.` },
+    { key: 'secchio', at: 'end', max: 3, when: 'A fine partita, se dopo un cambio di lava ha spostato la leva prima del tiro ed è entrata.',
+      ok: () => foresee(state.m.perGem).okIn > 0, try: { level: 1 },
+      text: () => '«Hai guardato il secchio prima di tirare: per questo è entrata.»' },
+    { key: 'aaah', at: 'end', max: 3, when: 'A fine partita, negli altri casi. Si fa insieme al sospiro del vulcano.',
+      ok: () => true, try: { level: 1 },
+      text: () => '«Facciamo "aaah" anche noi, come il vulcano.»' },
+    { key: 'fuori', at: 'night', max: 2, free: true, when: 'Nella nanna, dopo l\'ultima partita della giornata.',
+      ok: () => true, try: { level: 1, dayLimit: 1 },
+      text: () => 'Domattina, mentre vi vestite, senza fretta: «Com\'è fuori? Allora cosa mettiamo?»' },
+    { key: 'miele', at: 'night', max: 2, free: true, when: 'Nella nanna, dopo la frase del vestirsi.',
+      ok: () => true, try: { level: 1, dayLimit: 1 },
+      text: () => 'Un altro giorno, in cucina: miele freddo e miele tiepido su un vassoio inclinato. «Io dico che arriva qui. E tu?» Se sbagliate: «Ho sbagliato io. Cosa cambio?»' }
+  ];
+  const tipN = k => ((store().tips || {})[k] || 0);
+  // le frasi di partenza che contano nel limite compaiono solo nella prima partita di vulcano del giorno
+  const tipGate = t => t.at !== 'start' || t.free || state.firstToday || (t.key === 'stretto' && state.firstAtLevel);
+  function tip(at) {
+    if (!state || !els || state.tipShown) return null;
+    const force = state.tryTip;   // solo in debug: la frase scelta con "Prova", da sola, anche se spenta o già vista
+    let t;
+    if (force) t = TIPS.find(x => x.key === force && x.at === at);
+    else {
+      if (!Store.tipsOn()) return null;
+      if (state.tipKey && at === 'end') return null;   // una per partita
+      if (at === 'end' && state.easyFinal) return null;  // dopo "un'ultima facile" niente frasi
+      t = TIPS.find(x => x.at === at && tipN(x.key) < x.max && Store.tipOn(ID, x.key) && tipGate(x) && x.ok());
+    }
+    if (!t) return null;
+    els.tip.innerHTML = `<i>Per voi:</i>${t.text(W(state.lilla))}`;
+    els.tip.classList.add('show');
+    if (!t.free) state.tipKey = t.key;
+    state.tips.push(t.key);
+    if (state.loggedDate) Store.noteSession(ID, state.loggedDate, 'tips', state.tips.slice());
+    state.tipShown = { key: t.key, at: now(), forced: !!force };
+    return t.key;
+  }
+  function hideTip(full) {
+    if (!state || !state.tipShown) return;
+    const { key, at, forced } = state.tipShown;
+    state.tipShown = null;
+    els.tip.classList.remove('show');
+    if (forced || (!full && now() - at < 3000)) return;   // sparita troppo presto: tornerà
+    const g = store(); g.tips = g.tips || {}; g.tips[key] = (g.tips[key] || 0) + 1; Store.save();
   }
 
   /* al livello 10 ogni partita pesca uno dei livelli 4-9, mai lo stesso della partita prima */
@@ -724,6 +812,7 @@
   /* ---------------- partita ---------------- */
   function startGame() {
     if (!state || state.mode !== 'ready') return;
+    hideTip(false);
     els.startBox.style.display = 'none';
     state.mode = 'aim';
     bubbling();
@@ -1293,6 +1382,7 @@
     logSession(true);
     Store.countPlayed(LAND);
     const ds = Games.day(LAND);
+    later(() => tip('end'), 600);   // prima del sospiro del vulcano; sparisce quando arrivano i bottoni
     later(() => {
       setPose('idle');
       // il vulcano si calma: la lava diventa un bagliore tiepido, sospiro
@@ -1308,6 +1398,7 @@
           if (tq) { tq.classList.add('going', 'out'); Sound.torchOut(); }
         }
         later(() => {
+          hideTip(true);
           if (ds.night) goodnight();
           else if (ds.asleep) { setPose('sleepy'); els.bigWrap.classList.add('show'); }
           else els.endBtns.classList.add('show');
@@ -1322,6 +1413,9 @@
     els.night.setAttribute('opacity', 0.45);
     setPose('sleepy');
     Sound.lullaby();
+    // frase per voi della nanna (non conta nel limite): sparisce prima che arrivi il bottone della mappa
+    later(() => tip('night'), 1500);
+    later(() => hideTip(true), 9500);
     later(() => els.bigWrap.classList.add('show'), 10000);
   }
   /* il vulcano dorme fino a domani */
@@ -1405,7 +1499,7 @@
      con l'aiuto chiesto prima del tiro (accende le tacche giuste), quelle in cui cambia anche il posto (basta
      seguire lo stampo). Vale anche per le partite vecchie, ricostruendo dalla sequenza. */
   function foresee(perGem) {
-    const r = { n: 0, ok: 0, wrong: 0, ms: [] };
+    const r = { n: 0, ok: 0, okIn: 0, wrong: 0, ms: [] };   // okIn: previsto ed entrato al primo tiro (frase "secchio")
     for (let i = 1; i < (perGem || []).length; i++) {
       const a = perGem[i], b = perGem[i - 1];
       if (!a.shots || !a.shots.length || !b.shots || !b.shots.length) continue;
@@ -1414,7 +1508,7 @@
       if (!v.length || v.includes(t0)) continue;
       r.n++;
       const d = (a.shots[0][0] - t0) * (v[0] > t0 ? 1 : -1);
-      if (d > 0) r.ok++; else if (d < 0) r.wrong++;
+      if (d > 0) { r.ok++; if (a.shots[0][1] === 'in') r.okIn++; } else if (d < 0) r.wrong++;
       if (typeof a.ms === 'number') r.ms.push(a.ms);
     }
     return r;
@@ -1505,8 +1599,13 @@
       t0: gg.t0, touch: !!gg.touch, ms: gg.ms, chg: gg.chg || null, help: gg.help || null }));
     const fs = foresee(pg), fi = firstIn(pg);
     if (state.cfg !== state.level) store().lastCfg = state.cfg;
+    const date = new Date().toISOString(), tipsNo = Store.tipsOffOf(ID);
+    state.loggedDate = date;   // le frasi di fine partita e della nanna si aggiungono dopo
     Store.logSession(ID, {
-      date: new Date().toISOString(),
+      date,
+      ...(state.tips.length ? { tips: state.tips.slice() } : {}),
+      ...(Store.tipsOn() ? {} : { tipsOff: true }),
+      ...(tipsNo.length ? { tipsNo } : {}),
       day: Store.today(),
       level: state.level,
       cfg: state.cfg,
@@ -1547,7 +1646,7 @@
     const g = store(), all = g.sessions.filter(s => !s.ignored), today = Store.today(), out = [];
     const last = all[all.length - 1], ch = g.levelChange;
     if (ch && ch.how === 'su' && ch.to === g.level && !all.some(s => s.level === g.level && (ch.at ? s.date > ch.at : sday(s) >= ch.day)))
-      out.push(`<b>Livello nuovo (${g.level}): alla prossima partita state vicini.</b> ${EXPECT[g.level] || ''} Non ditegli che è nuovo.`);
+      out.push(`<b>Livello nuovo (${g.level}): alla prossima partita state vicini.</b> ${EXPECT[g.level] || ''} Non ditegli che è nuovo.${g.level >= 7 ? ' Non promettete gli oggetti del vulcano.' : ''}`);
     if (ch && ch.how === 'giù' && ch.to === g.level && daysFrom(ch.day, today) <= 1)
       out.push(`Il livello è sceso da ${ch.from} a ${ch.to} il ${fmtDay(ch.day)}. È normale: non ditelo a lui.`);
     if (g.auto && (g.level === 7 || g.level === 8)) {
@@ -1617,14 +1716,17 @@
       'Dopo tre tiri non riusciti il drago grande aiuta e il quarto riesce. Toccando la testa del drago si chiede un aiuto: illumina la leva, non tira mai al posto suo. Chiamarlo è una scelta.',
       'Leva e maniglia le usa il bambino. L\'adulto sta accanto, guarda con lui e non tocca la leva.',
       'Quando non riesce, non dite "hai sbagliato" e non date la soluzione: dite "È arrivata quasi lì. Cosa cambiamo?". Altre frasi: "Hai provato un altro modo, ed è servito." "Sì, è difficile. Il vulcano è fatto così. Ancora una o aiuto?" "Hai spostato dalla parte giusta. Dov\'è arrivata adesso?"',
-      'Quando la lava cambia (dal livello 5): nelle prime partite di un livello nuovo "Cosa è cambiato questa volta?" oppure "Com\'è la lava? Allora…", senza dire la risposta; poi lasciate fare a lui, ripeterlo a ogni tiro diventa un controllo. Se ha spostato la leva prima del tiro ed è entrata: "Hai guardato il secchio prima di tirare: per questo è entrata" (si loda il modo, non lui). "La lava è cambiata, la macchina va regolata. Cosa cambiamo?" Se dice "imbroglia": "Fa arrabbiare quando cambia. Guardiamo il secchio insieme." Ogni tanto potete fare voi una previsione: "Io dico che arriva qui. E tu?", e se sbagliate: "Ho sbagliato io. Cosa cambio?"',
+      'Quando la lava cambia (livelli 5 e 6): nelle prime partite, quando scende qualcosa nel secchio, chiedete una volta sola "Com\'è la lava? Allora…", senza dire la risposta; poi silenzio: il secchio lo guarda lui, ne parlate alla fine. Ripeterlo a ogni tiro diventa un controllo. Dal livello 7 nessuna domanda sul secchio durante la partita. Se ha spostato la leva prima del tiro ed è entrata: "Hai guardato il secchio prima di tirare: per questo è entrata" (si loda il modo, non lui), anche a fine partita. Se dice "imbroglia" o si arrabbia: "Fa arrabbiare quando cambia." Il silenzio vale per il secchio, non per la rabbia: dare un nome a quello che sente va sempre bene. "Io dico che arriva qui. E tu?" non si dice nella partita (la leva la sposterebbe il vostro suggerimento): si gioca in cucina, con il miele (qui sotto).',
       'Da evitare: "sei un campione", "sei bravissimo!", "dai, è facile!", "ormai per te è facile", "te l\'avevo detto", "guarda il colore, alzala!", dire la tacca giusta, contare i tiri ad alta voce, i confronti con altri bambini. Se dà la colpa al gioco o a voi, non dategli ragione ("il gioco ha imbrogliato") e non dategli torto ("no, hai sbagliato tu"): non discutete.',
       'Il numero di partite lo decidete voi prima di cominciare, non quando lui vuole smettere. Se esce subito dopo un tiro non riuscito, il gioco offre una volta "un\'ultima facile"; se rifiuta, si esce senza commenti.',
-      'Il gioco serve davvero se "Quasi! Cosa cambio?" e "Com\'è…? Allora…" si dicono anche fuori dallo schermo, mai dopo un rimprovero: canestro, costruzioni, vestirsi ("Com\'è fuori? Allora cosa mettiamo?"). In cucina: miele e acqua su un vassoio inclinato, oppure miele freddo e miele tiepido: quale arriva più lontano? È la stessa causa della lava. Altri bambini giocano solo se li invita lui: fanno il tifo, mai a turni sulla leva. Un ruolo per chi guarda: fare la voce di quello che scende nel secchio ("blob blob", "plic plic", "glu"), senza toccare lo schermo e senza dire la tacca.',
+      'Il gioco serve davvero se "Quasi! Cosa cambio?" e "Com\'è…? Allora…" si dicono anche fuori dallo schermo, mai dopo un rimprovero: canestro, costruzioni, vestirsi ("Com\'è fuori? Allora cosa mettiamo?"). In cucina: miele e acqua su un vassoio inclinato, oppure miele freddo e miele tiepido: quale arriva più lontano? È la stessa causa della lava. Qui potete fare voi una previsione: "Io dico che arriva qui. E tu?", e se sbagliate: "Ho sbagliato io. Cosa cambio?" Altri bambini giocano solo se li invita lui: fanno il tifo, mai a turni sulla leva. Un ruolo per chi guarda: fare la voce di quello che scende nel secchio ("blob blob", "plic plic", "glu"), senza toccare lo schermo e senza dire la tacca.',
       'Segnali per fermarsi: "imbroglia" o "non è giusto" detto due volte, colpi sullo schermo, tiri a raffica, "quasi" cercati apposta ridendo, tre tiri uguali per far arrivare il drago grande, il vulcano rifiutato il giorno dopo. Segnali di noia: partite sotto i 45 secondi, errori fatti ridendo, il vulcano scelto sempre per ultimo. Cosa fare: chiudere con il rituale e, in un altro momento, abbassare di un livello qui sotto, oppure fare una sola partita al giorno. Mai parlare di livelli davanti a lui.',
       'Livelli: 1 stampo grande; 2 stampo grande ma più lontano, si impara in che verso spostare la leva; 3 stampo piccolo; 4 lo stampo cambia posto; 5 la lava cambia una volta (si vede cosa scende dallo scivolo del vulcano nel secchio: grumi scuri, la lava diventa densa, rosso scuro, e va meno lontano; gocce gialle, fluida, va più lontano; un fiotto arancione, torna normale); 6 la lava cambia a ogni gemma, mai alla prima; 7 stampo stretto, una tacca sola: ogni cambio di lava va previsto; 8 lo stampo stretto cambia posto oppure cambia la lava, una cosa per gemma; 9 una volta per partita cambiano tutti e due, prima il secchio e poi lo stampo; 10 ogni partita è una delle situazioni dei livelli 4-9.',
       'Salire e scendere: fino al 5 si sale dopo due partite di fila con al massimo 2 tiri per gemma. Dal 6 servono anche almeno 2 giorni di gioco su quel livello; per lasciare il 7 deve prevedere la lava almeno una volta su due, per lasciare l\'8 deve prendere al primo tiro almeno metà delle gemme in cui qualcosa cambia. Al massimo un livello al giorno; al 10 si resta. Fino al 6 si scende se servono più di 3 tiri per gemma o se esce dopo un tiro non riuscito; dal 7 dopo un\'uscita così o dopo due partite di fila sopra i 3 tiri per gemma, mai perché non prevede. Se resta fermo al 7 o all\'8 per 4 giorni non sale da solo: decidete voi (vedi l\'avviso qui sotto).',
-      'La fucina di Efesto: con i livelli più alti mai raggiunti, nel vulcano compaiono una fucina con l\'incudine (7), un mantice (8), una campana (9) e un cagnolino d\'oro (10), e restano anche se il livello scende. Compaiono all\'inizio di una partita, senza festa. Non prometteteli mai come premio.'
-    ]
+      'La fucina di Efesto: con i livelli più alti mai raggiunti, nel vulcano compaiono una fucina con l\'incudine (7), un mantice (8), una campana (9) e un cagnolino d\'oro (10), e restano anche se il livello scende. Compaiono all\'inizio di una partita, senza festa. Non prometteteli mai come premio. Se chiede: "Chissà cosa ci fa Efesto."',
+      'Frasi per voi sullo schermo (riga in basso "Per voi:"), una per partita, solo le prime volte; si spengono tutte o una per una nella sezione "Frasi per voi sullo schermo". Prima di premere play, solo nella prima partita di vulcano del giorno: ai livelli 5-6 "Com\'è la lava?" (2 volte); ai livelli 6-9 il primo tiro dopo un cambio nel secchio spesso non entra, "Fa arrabbiare quando cambia" (3); poi silenzio quando scende qualcosa nel secchio (3); leva e maniglia le usa solo lui (2). Nell\'ultima partita: «Questa è l\'ultima partita di oggi» o «del vulcano» (3, non contano). A fine partita, fino ai bottoni: se ha previsto la lava ed è entrata «Hai guardato il secchio prima di tirare: per questo è entrata.» (3), altrimenti «Facciamo "aaah" anche noi, come il vulcano.» (3). Nella nanna (non conta): il vestirsi «Com\'è fuori? Allora cosa mettiamo?», poi il miele in cucina (2 e 2). Se chiede cosa c\'è scritto: «È un bigliettino per i grandi.»'
+    ],
+    // frasi per voi, per l'area genitori (interruttore per ogni frase; in debug "Prova" e "Esporta")
+    tips: TIPS.map(t => ({ key: t.key, at: t.at, max: t.max, when: t.when, try: t.try || null, text: lilla => t.text(W(lilla)) }))
   });
 })();

@@ -281,6 +281,32 @@
     /* frasi per l'adulto sullo schermo dei giochi (accese finché l'adulto non le spegne) */
     tipsOn() { return load().adultTips !== false; },
     setTipsOn(on) { load().adultTips = !!on; save(); },
+    /* le stesse frasi una per una: accese finché l'adulto non ne spegne qualcuna (adultTipsOff: { gioco: [frasi spente] }) */
+    tipOn(gameId, key) { const o = load().adultTipsOff; return !(o && o[gameId] && o[gameId].includes(key)); },
+    setTipOn(gameId, key, on) {
+      const s = load(), o = s.adultTipsOff || {};
+      const a = (o[gameId] || []).filter(k => k !== key);
+      if (!on) a.push(key);
+      if (a.length) o[gameId] = a; else delete o[gameId];
+      if (Object.keys(o).length) s.adultTipsOff = o; else delete s.adultTipsOff;
+      save();
+    },
+    tipsOffOf(gameId) { const o = load().adultTipsOff; return o && o[gameId] ? o[gameId].slice() : []; },
+    /* debug: la scelta delle frasi fatta qui (generale e una per una) passa al profilo vero dello stesso drago.
+       Cambia solo queste due impostazioni: partite, gemme e frasi già viste restano quelle vere. */
+    exportTips() {
+      if (!test) return false;
+      const k = keyFor(profile, false);
+      let real;
+      try { real = JSON.parse(localStorage.getItem(k)); } catch (e) { real = null; }
+      if (!real || typeof real !== 'object') return false;
+      const s = load();
+      real.adultTips = s.adultTips !== false;
+      if (s.adultTipsOff && Object.keys(s.adultTipsOff).length) real.adultTipsOff = JSON.parse(JSON.stringify(s.adultTipsOff));
+      else delete real.adultTipsOff;
+      try { localStorage.setItem(k, JSON.stringify(real)); } catch (e) { return false; }
+      return true;
+    },
     /* l'adulto chiude la giornata: le torce rimaste si spengono, scende la notte e parte la sera della tana */
     dayClosed() { return closedOf(load()); },
     closeDay() {
@@ -592,6 +618,7 @@
       if (old.dayLimit !== undefined) fresh.dayLimit = old.dayLimit;
       if (old.landGame) fresh.landGame = old.landGame;
       if (old.adultTips !== undefined) fresh.adultTips = old.adultTips;
+      if (old.adultTipsOff) fresh.adultTipsOff = old.adultTipsOff;
       if (keepTreasure) { fresh.gems = old.gems; if (old.tana) fresh.tana = old.tana; }
       memory = fresh; save();
     }

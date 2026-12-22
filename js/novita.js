@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '22/12/2026, sera 2';
+  const VERSION = '22/12/2026, sera 3';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
@@ -12,6 +12,14 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '22/12, sera', title: 'Il vulcano: frasi per voi sullo schermo, una per una',
+      text: 'Come nel drago, in basso compare ogni tanto una riga "Per voi:" con una frase da dire o una cosa da evitare. Scelte da neuropsicologo e psicologo. Solo fuori dalla partita: prima di premere play (sparisce al tocco), a fine partita (sparisce quando arrivano i bottoni "ancora" e "mappa") e nella nanna. Una per partita, ognuna solo le prime volte. Le frasi di partenza compaiono solo nella prima partita di vulcano del giorno, così nella seconda resta posto per la frase di fine: "Hai guardato il secchio prima di tirare: per questo è entrata" se ha previsto la lava, altrimenti "Facciamo aaah anche noi, come il vulcano". Nella sezione "Frasi per voi sullo schermo" c\'è un interruttore per ogni frase. In debug, accanto a ogni frase, "Prova" la fa vedere da sola al suo momento, e "Esporta la configurazione" porta la vostra scelta nel profilo vero. Nell\'avviso giallo "Livello nuovo" dal 7: "Non promettete gli oggetti del vulcano". Nelle istruzioni del vulcano: dal 7 nessuna domanda sul secchio durante la partita, e "Io dico che arriva qui. E tu?" si gioca in cucina, con il miele.',
+      try: [
+        { label: 'Vulcano: una frase prima di play', game: 'vulcano', set: { tryTip: 'chiedi' }, hint: 'Le prove fanno vedere una frase sola anche se è spenta o già vista; tutte le frasi, una per una, nella sezione "Frasi per voi sullo schermo" (in debug).' },
+        { label: 'Vulcano: la frase di fine partita', game: 'vulcano', level: 1, set: { tryTip: 'aaah' } }
+      ]
+    },
     {
       date: '22/12, sera', title: 'Il vulcano: si vede perché la lava cambia, livelli fino al 10',
       text: 'Dopo la revisione degli esperti. 1) Quando la lava cambia, adesso si vede perché: dal vulcano scendono lungo lo scivolo grumi scuri ("blob", lava densa, va meno lontano), gocce gialle ("plic", lava fluida, va più lontano) o un fiotto arancione ("glu", torna normale). Poi il cucciolo si gira e infila il rametto nel secchio. La maniglia si sblocca dopo circa due secondi e mezzo; la leva resta sempre libera. 2) Livelli nuovi. 7: lo stampo è stretto, una sola tacca giusta, e la lava cambia a ogni gemma. 8: a volte lo stampo scivola in un altro posto, a volte cambia la lava. 9: una volta cambiano tutte e due insieme. 10: ogni partita è uno dei livelli dal 4 al 9, mai lo stesso due volte di fila. 3) Dal 6 si sale più piano: due partite di fila con al massimo 2 tiri per gemma, giocate in almeno due giorni diversi su quel livello. Per lasciare il 7 deve spostare la leva prima di tirare almeno una volta su due quando la lava cambia; per lasciare l\'8 deve prendere al primo tiro almeno metà delle gemme. Dal 7 si scende solo dopo due partite di fila sopra i 3 tiri per gemma, o dopo un\'uscita subito dopo un tiro non riuscito. Se resta 4 giorni al 7 o all\'8 non sale da solo: compare un avviso giallo e decidete voi. 4) Sul fianco del vulcano compare la fucina di Efesto, un oggetto per ogni livello raggiunto (incudine, mantice, campana, cagnolino d\'oro). Fanno lo stesso suono a ogni gemma, anche quelle aiutate: non prometteteli mai come premio. 5) Nella tabella del vulcano: "Prevede la lava" (quante volte, dopo un cambio di lava, ha spostato la leva prima del primo tiro, e dopo quanti secondi), "Colpa al gioco?" da tenere premuto un secondo, e avvisi gialli (livello nuovo, discesa, fermo da giorni, fretta, partite troppo corte). Frasi da dire, cose da evitare e il gioco del miele e dell\'acqua: nelle istruzioni del vulcano qui sotto.',
