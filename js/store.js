@@ -278,6 +278,9 @@
     /* partite al giorno: un limite unico per tutta la mappa (0 = senza limite) */
     dayLimit() { return limitOf(load(), profile); },
     setDayLimit(n) { load().dayLimit = n; save(); },
+    /* frasi per l'adulto sullo schermo dei giochi (accese finché l'adulto non le spegne) */
+    tipsOn() { return load().adultTips !== false; },
+    setTipsOn(on) { load().adultTips = !!on; save(); },
     /* l'adulto chiude la giornata: le torce rimaste si spengono, scende la notte e parte la sera della tana */
     dayClosed() { return closedOf(load()); },
     closeDay() {
@@ -588,6 +591,7 @@
       const old = load(), fresh = blank();
       if (old.dayLimit !== undefined) fresh.dayLimit = old.dayLimit;
       if (old.landGame) fresh.landGame = old.landGame;
+      if (old.adultTips !== undefined) fresh.adultTips = old.adultTips;
       if (keepTreasure) { fresh.gems = old.gems; if (old.tana) fresh.tana = old.tana; }
       memory = fresh; save();
     }

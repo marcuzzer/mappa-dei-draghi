@@ -67,6 +67,11 @@ html, body {
 }
 .parents button.primary { background: var(--ink); color: #fff; border-color: var(--ink); }
 .parents button.danger { color: #B3261E; border-color: #E7B8B4; }
+/* note dell'adulto: si cambiano tenendo premuto 1 secondo, la barra si riempie (un tocco veloce non fa nulla) */
+.parents button.hold {
+  min-width: 64px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  background: linear-gradient(to right, #CBBFE0 calc(var(--k, 0) * 100%), #fff 0);
+}
 .parents .levels, .parents .choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .parents .levels button.on, .parents .choice button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .parents .bar { display: flex; width: 120px; height: 14px; border-radius: 7px; overflow: hidden; background: #F0EBE0; }

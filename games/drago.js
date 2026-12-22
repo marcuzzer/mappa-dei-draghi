@@ -573,6 +573,13 @@
 #g-drago .endBtns .kid-btn, #g-drago .bigMap { position: static; width: 120px; height: 120px; }
 #g-drago .endBtns .kid-btn svg, #g-drago .bigMap svg { width: 64px; height: 64px; }
 #g-drago .bigWrap { position:absolute; left:24%; bottom: 30%; transform: translateX(-50%); display:none; }
+/* frase per l'adulto: in basso, colori smorzati, non si tocca */
+#g-drago .perVoi { position:absolute; left:50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  max-width: 64%; padding: 8px 18px; border-radius: 12px; background: rgba(12,9,22,.72); color: #E6E0F0;
+  font: 400 17px/1.35 -apple-system, system-ui, sans-serif; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity .6s; }
+#g-drago .perVoi.show { opacity: 1; }
+#g-drago .perVoi i { font-style: normal; color: #A99FC0; margin-right: 8px; }
 #g-drago .bigWrap.show { display:block; animation: fadeIn 1s ease-out; }
 @keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
 `;
@@ -635,6 +642,7 @@
         <button class="start" aria-label="Inizia">${ICON_PLAY}</button>
         <div class="endBtns"><button class="kid-btn again" aria-label="Ancora">${ICON_AGAIN}</button><button class="kid-btn home" aria-label="Mappa">${ICON_MAP}</button></div>
         <div class="bigWrap"><button class="kid-btn bigMap" aria-label="Mappa">${ICON_MAP}</button></div>
+        <div class="perVoi" aria-hidden="true"></div>
       </div>`;
       root = container.querySelector('#g-drago');
       svg = root.querySelector('svg');
@@ -648,7 +656,8 @@
         fx: q('#fx'), geode: q('#geode'), stals: q('#stals'), decor: q('#decor'), dream: q('#dream'),
         hint: q('#hint'), lift: q('#lift'), tickleHint: q('#tickleHint'), night: q('#night'),
         pileGems: q('#pileGems'), path: q('#path'),
-        start: root.querySelector('.start'), endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap')
+        start: root.querySelector('.start'), endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap'),
+        tip: root.querySelector('div.perVoi')
       };
       // ultima partita di oggi: l'ultima torcia accesa pulsa per tutta la partita
       if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${done}"]`); if (t) t.classList.add('last'); }
@@ -680,7 +689,8 @@
         stal: null, stalLeft: STAL.perGame, overlapLeft: 0, tripStal: false, tripOverlap: false, stalTried: new Set(),
         walkSince: 0, wasWalking: false, lastDropAt: 0, groundCrystal: null,
         stage: stage(), gagN: 0, lastGag: null, reliefN: 0, reliefPose: 'relief', lastStir: null, dustArm: false,
-        startedAt: Date.now(), logged: false
+        startedAt: Date.now(), logged: false, loggedDate: null,
+        tips: [], tipKey: null, tipShown: null
       };
       state.overlapLeft = state.cfg.overlap ? 1 : 0;
       // stalattiti (dal livello 7), cristalli sulla parete, dettagli dei livelli alti
@@ -696,7 +706,8 @@
       els.endBtns.querySelector('.home').addEventListener('click', () => leave());
       root.querySelector('.bigMap').addEventListener('click', () => leave());
       els.endBtns.querySelector('.again').addEventListener('click', () => {
-        Sound.tap(); const c = ctx; unmount(); mount(container, c); startGame();
+        Sound.tap(); const c = ctx; unmount(); mount(container, c);
+        if (!state.tipShown) startGame();   // con una frase per voi resta la schermata di partenza: il tempo di dirla
       });
       els.start.addEventListener('click', () => { Sound.unlock(); startGame(); });
 
@@ -709,6 +720,54 @@
       window.addEventListener('blur', clearPointers);
 
       if (night) showNight();
+      else tip('start');
+    }
+
+    /* ---------------- frasi per l'adulto sullo schermo ----------------
+       Dal 22/12/2026, decise con gli esperti. Solo quando il bambino non deve guardare il drago: schermata di partenza
+       (spariscono al tocco su play), festa e solletico finali, nanna. Mai durante la partita, mai subito dopo che il drago
+       lo vede. Una sola per partita (quella della nanna non conta). Ognuna compare poche volte, per profilo, e conta solo
+       se è rimasta sullo schermo per intero. Mai numeri, lodi, rimproveri o descrizioni del bambino. */
+    const TIPS = {
+      stalIntro: { at: 'start', max: 1, ok: () => state.cfg.stal && !state.lilla,
+        say: () => 'Oggi nella grotta c\'è la tua idea: cose che cadono dall\'alto.' },
+      last: { at: 'start', max: 3, ok: () => state.lastKind === 'day',
+        say: () => `Questa è l'ultima partita di oggi: poi ${state.lilla ? 'la draghina' : 'il cucciolo'} va a nanna.` },
+      quiet: { at: 'start', max: 3, ok: () => true,
+        note: () => `Mentre cammina non dite "${state.lilla ? 'ferma' : 'fermo'}": il drago lo deve sentire ${state.lilla ? 'lei' : 'lui'}. Ne parlate alla fine.` },
+      stalQuiet: { at: 'start', max: 2, ok: () => state.cfg.stal && !state.lilla && tipN('stalIntro') > 0,
+        note: () => 'Quando la stalattite trema, silenzio: se ne accorge lui.' },
+      crystal: { at: 'dance', max: 3, ok: () => state.m.crystals > 0 && !state.lilla,
+        say: () => 'Hai visto la stalattite tremare e ti sei fermato.' },
+      tickle: { at: 'tickle', max: 3, ok: () => true,
+        say: () => 'Adesso svegliarlo è permesso: lo sbuffo grande arriva sempre qui.' },
+      dream: { at: 'dream', max: 3, free: true, ok: () => true,
+        say: () => 'Secondo te, cosa sognano stanotte i due draghi?' }
+    };
+    const TIP_ORDER = ['stalIntro', 'last', 'quiet', 'stalQuiet', 'crystal', 'tickle', 'dream'];
+    const tipN = k => ((store().tips || {})[k] || 0);
+    function tip(at) {
+      if (!state || state.tipShown || !Store.tipsOn()) return null;
+      if (state.tipKey && at !== 'dream') return null;   // una per partita
+      const key = TIP_ORDER.find(k => TIPS[k].at === at && tipN(k) < TIPS[k].max && TIPS[k].ok());
+      if (!key) return null;
+      const t = TIPS[key];
+      els.tip.innerHTML = `<i>Per voi:</i>${t.say ? '«' + t.say() + '»' : t.note()}`;
+      els.tip.classList.add('show');
+      if (!t.free) state.tipKey = key;
+      state.tips.push(key);
+      if (state.loggedDate) Store.noteSession(ID, state.loggedDate, 'tips', state.tips.slice());
+      state.tipShown = { key, at: performance.now() };
+      if (at !== 'start') later(() => hideTip(true), 6000);
+      return key;
+    }
+    function hideTip(full) {
+      if (!state || !state.tipShown) return;
+      const { key, at } = state.tipShown;
+      state.tipShown = null;
+      els.tip.classList.remove('show');
+      if (!full && performance.now() - at < 3000) return;   // sparita troppo presto: tornerà
+      const g = store(); g.tips = g.tips || {}; g.tips[key] = (g.tips[key] || 0) + 1; Store.save();
     }
 
     function drawNest(n) {
@@ -745,6 +804,7 @@
     /* ---------------- partita ---------------- */
     function startGame() {
       const g = store();
+      hideTip(false);
       els.start.style.display = 'none';
       state.mode = 'play';
       state.last = performance.now();
@@ -1292,6 +1352,7 @@
           <g transform="translate(0,-8)">${img}</g></g></g>`;
       if (now) els.dream.style.transition = 'none';
       els.dream.style.opacity = 0.9;
+      return true;
     }
 
     function sparks(x, y) {
@@ -1363,6 +1424,7 @@
       showHint(els.lift, false);
       clearPointers();
       setPose('dance');
+      tip('dance');
       logSession(true);
       Store.countPlayed(LAND);
       const last = Games.day(LAND).asleep;
@@ -1383,6 +1445,7 @@
       Sound.happy();
       showHint(els.tickleHint, true);
       state.tickled = false;
+      tip('tickle');
       later(() => endTickle(last), 7000);
     }
 
@@ -1491,7 +1554,7 @@
       };
       requestAnimationFrame(step);
       Sound.lullaby();
-      later(() => showDream(false), 1500);
+      later(() => { if (showDream(false)) later(() => tip('dream'), 1500); }, 1500);
       later(() => els.bigWrap.classList.add('show'), 10000);
     }
 
@@ -1578,8 +1641,12 @@
       if (!completed && m.awakes === 0 && m.guided === 0 && state.gems === 0) return;
       state.logged = true;
       const r = m.reactions;
+      const date = new Date().toISOString();
+      state.loggedDate = date;
       Store.logSession(ID, {
-        date: new Date().toISOString(),
+        date,
+        ...(state.tips.length ? { tips: state.tips.slice() } : {}),
+        ...(Store.tipsOn() ? {} : { tipsOff: true }),
         variant: VARIANT,
         level: state.level,
         completed,
@@ -1624,13 +1691,14 @@
       'Si tiene premuto lo schermo per far camminare il cucciolo verso il tesoro. Regola unica: finché il drago russa si cammina; quando smette di russare si stacca il dito e si aspetta che si riaddormenti.',
       'Segnali del risveglio: il russare si ferma, scoppia la bolla dal naso, compare il punto esclamativo. Poi l\'occhio si apre e guarda in giro. Quando sbadiglia (occhi strizzati, bocca aperta) si può ripartire.',
       'Se il drago lo vede muoversi, fa un "mmh" assonnato, una nuvoletta grigia avvolge il cucciolo e dentro la nuvola lo porta indietro di qualche passo; il cucciolo riappare seduto. È una scena corta, povera e sempre uguale (dal 22/12 senza tosse e senza rallentare alla fine). Le gemme prese restano.',
-      'Fine partita (A e B): il drago si sveglia contento e per 7 secondi si gioca al solletico. Una volta per partita, al terzo tocco o con due dita insieme, fa uno starnuto a nuvola colorata e il cucciolo fa una capriola nel nido: è lo "sbuffo bello", il momento in cui svegliare il drago è permesso. Se provoca il drago durante la partita: «Lo sbuffo grande arriva alla fine, col solletico. Sempre.» Lo nominate una volta, poi né risate né commenti.',
+      'Fine partita (A e B): il drago si sveglia contento e per 7 secondi si gioca al solletico. Una volta per partita, al terzo tocco o con due dita insieme, fa uno starnuto a nuvola colorata e il cucciolo fa una capriola nel nido: è lo "sbuffo bello", il momento in cui svegliare il drago è permesso. Se provoca il drago durante la partita, in quel momento né risate né commenti: la promessa «lo sbuffo grande arriva sempre qui» si dice al solletico, quando si mantiene (compare la frase per voi).',
       'Le prime due volte che il drago si sveglia, il gioco aspetta che il dito si stacchi e una mano mostra il gesto: il primo incontro con la regola riesce.',
       'I bordi dello schermo non contano, così la mano che regge l\'iPad non fa muovere il cucciolo.',
       'Draghina (secondo giocatore): sentiero più corto (il cestino è più vicino, stessa velocità), spinta di 10 passi, 4 veglie guidate. Livelli più facili prima dell\'1: P0 (ogni veglia è guidata: il drago aspetta sempre che il dito si stacchi), P1 (preavviso 2,5 s, sveglia 1,5-2 s, 1,5 s per fermarsi), P2 (0,9 s per fermarsi), P3 (preavviso 1,6 s). Sale dopo 3 partite buone di fila, al massimo ogni 2 giorni. Gioca sempre con un adulto accanto.',
       'Livelli: ognuno cambia una cosa sola. 2 preavviso più corto, 3 veglie più lunghe, 4 meno tempo per fermarsi, 5 falsi allarmi, 6 se il drago lo vede torna un po’ più indietro, 7 arriva la stalattite, 8 il drago avvisa più in fretta (0,7 s), 9 la stalattite trema meno a lungo (1,2 s), 10 a volte la stalattite trema proprio mentre il drago si sta svegliando. Sale dopo due partite di fila andate bene, al massimo una volta al giorno; scende solo se il drago lo vede camminare spesso in due partite di fila. Rimettere il dito a drago sveglio (ritocco) non fa né salire né scendere. Il bambino non vede mai il livello.',
       'La stalattite (dal livello 7, era un\'idea del bambino: «le cose che cadono dall\'alto»): mentre il cucciolo cammina, una stalattite davanti a lui trema, fa crac-crac e sul sentiero compare un\'ombra. Anche lì ci si ferma. Se è fermo quando cade, il cristallo vola sulla parete vicino al nido e ci resta per sempre (non sono gemme, non cambiano forziere e tana). Se cammina, solo una goccia d\'acqua in testa. Le prime 2 sono guidate. Prima volta: «Ti ricordi le cose che cadono dall\'alto? Era un\'idea tua: eccola. Poi mi dici tu se funziona.» Dopo un cristallo: «Ti sei fermato mentre tremava: il cristallo è rimasto lì.» Da evitare: «Se ti fermi ti dà il cristallo», «Quanti cristalli oggi?».',
       'Dal livello 7, se vedete "non è giusto", "imbroglia", colpi forti sullo schermo, uscite a metà o il drago saltato per andare dritto alla nanna, per 2 volte in 2 giorni: scendete voi di un livello qui sotto, mai davanti al bambino. Il bottone "Arrabbiato?" nella tabella serve a segnarlo.',
+      'Frasi per voi sullo schermo (si spengono nella sezione "Frasi per voi sullo schermo"), una per partita, solo le prime volte. Prima di premere play: la prima partita al livello 7 «Oggi nella grotta c\'è la tua idea: cose che cadono dall\'alto.»; l\'ultima partita del giorno «Questa è l\'ultima partita di oggi: poi il cucciolo va a nanna.»; le prime partite: mentre cammina non dite "fermo", il drago lo deve sentire lui, ne parlate alla fine; dalla seconda al 7: quando la stalattite trema, silenzio. Alla festa finale, se ha preso un cristallo: «Hai visto la stalattite tremare e ti sei fermato.» Al solletico: «Adesso svegliarlo è permesso: lo sbuffo grande arriva sempre qui.» (detta quando la promessa si mantiene). Nella nanna: «Secondo te, cosa sognano stanotte i due draghi?», poi ascoltate senza correggere. Ogni frase si dice una volta sola. Se chiede cosa c\'è scritto: «È un bigliettino per i grandi.»',
       'Novità del 22/12 una alla volta: subito il solletico finale e lo sbuffo più povero; dal terzo giorno di gioco le scenette del drago quando si riaddormenta e i falsi allarmi in quattro forme; dal quinto un sogno diverso ogni sera nella nanna («Cosa sognano stanotte?»: lasciate che racconti lui).'
     ];
 

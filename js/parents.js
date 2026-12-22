@@ -31,6 +31,20 @@
     }).join('')}</div>`;
   }
   const val = (s, k) => (s[k] === undefined ? '-' : s[k]);
+  /* tenere premuto ms millisecondi, con il bottone che si riempie; staccando prima non succede nulla */
+  function holdToFire(btn, ms, fire) {
+    let start = 0, rafId = null;
+    const cancel = () => { cancelAnimationFrame(rafId); rafId = null; btn.style.setProperty('--k', 0); };
+    const tick = now => {
+      const k = Math.min(1, (now - start) / ms);
+      btn.style.setProperty('--k', k);
+      if (k >= 1) { cancel(); fire(); return; }
+      rafId = requestAnimationFrame(tick);
+    };
+    btn.addEventListener('pointerdown', e => { e.preventDefault(); cancel(); start = performance.now(); rafId = requestAnimationFrame(tick); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancel));
+    btn.addEventListener('contextmenu', e => e.preventDefault());
+  }
   const noteLabel = v => (v === 'si' ? 'sì' : v === 'no' ? 'no' : '–');
 
   function variantSection() {
@@ -66,8 +80,8 @@
         <td>${s.awakes}</td><td>${val(s, 'stopWarn')}</td><td>${val(s, 'stopAwake')}</td><td>${s.caughtWalk === undefined ? s.caught : s.caughtWalk}</td><td>${val(s, 'idle')}</td>
         <td>${bar(s)}</td>
         <td>${s.retouch === undefined ? '-' : s.retouch}</td>
-        <td><button class="purpose" data-note="onPurpose" data-game="${def.id}" data-date="${s.date}">${noteLabel(s.onPurpose)}</button></td>
-        ${hasStal ? `<td>${s.level >= 7 ? `<button class="purpose" data-note="angry" data-game="${def.id}" data-date="${s.date}">${noteLabel(s.angry)}</button>` : ''}</td>` : ''}
+        <td><button class="purpose hold" data-note="onPurpose" data-game="${def.id}" data-date="${s.date}">${noteLabel(s.onPurpose)}</button></td>
+        ${hasStal ? `<td>${s.level >= 7 ? `<button class="purpose hold" data-note="angry" data-game="${def.id}" data-date="${s.date}">${noteLabel(s.angry)}</button>` : ''}</td>` : ''}
         <td>${s.stirs ? s.stirStops + '/' + s.stirs : '-'}</td>
         ${hasStal ? `<td>${s.stalWalk ? s.stalOk + '/' + s.stalWalk : '-'}</td>` : ''}
         <td>${Math.round(s.seconds / 60 * 10) / 10} min</td></tr>`).join('');
@@ -87,14 +101,22 @@
         <b>In tempo</b>: ha staccato il dito a drago già sveglio, ma prima di essere visto.
         <b>Visto camminando</b>: il drago l'ha visto mentre camminava ancora, cioè non si è fermato in tempo. È l'unica voce che fa scendere il livello.
         <b>Ritocchi</b>: volte in cui ha rimesso il dito a drago già sveglio, dopo essersi fermato. Spesso è per vedere lo sbuffo: non fa né salire né scendere il livello. Se la volta che il drago lo vede è un ritocco, nella barra è in lilla.
-        <b>Apposta?</b>: toccate il bottone dopo la partita se vi è sembrato che si facesse prendere apposta (sì, no, non so). Resta nei dati che mandate.${hasStal ? `
-        <b>Arrabbiato?</b> (dal livello 7): segnatelo se avete visto "non è giusto", colpi forti sullo schermo o voglia di smettere: i numeri non vedono la frustrazione.` : ''}
+        <b>Apposta?</b>: tenete premuto il bottone un secondo dopo la partita se vi è sembrato che si facesse prendere apposta (sì, no, non so). Resta nei dati che mandate.${hasStal ? `
+        <b>Arrabbiato?</b> (dal livello 7): segnatelo allo stesso modo se avete visto "non è giusto", colpi forti sullo schermo o voglia di smettere: i numeri non vedono la frustrazione.` : ''}
         <b>Non camminava</b>: quando il drago ha smesso di russare il cucciolo era già fermo. Non vuol dire distrazione.
         <b>Andamento</b>: le stesse quattro voci in proporzione: ${KINDS.map(x => `<span class="dot" style="background:${x.color}"></span>${x.label.toLowerCase()}`).join(', ')}. Conta come cambiano nel tempo, non la singola partita.
         <b>Falsi allarmi</b> (dal livello 5): volte in cui si è fermato, su quelle in cui il drago si è mosso nel sonno. Fermarsi lì non è un errore.${hasStal ? `
         <b>Stalattite</b> (dal livello 7): volte in cui era fermo quando è caduta, su quelle in cui ha cominciato a tremare mentre camminava.` : ''}</p>`
         : '<p class="muted">Ancora nessuna partita.</p>'}
       ${fixSection(def)}`;
+  }
+
+  /* frasi per l'adulto sullo schermo dei giochi */
+  function tipsSection() {
+    const on = Store.tipsOn();
+    return `<h2>Frasi per voi sullo schermo</h2>
+      <div class="row"><div class="choice" data-tips><button data-on="1" class="${on ? 'on' : ''}">Accese</button><button data-on="0" class="${on ? '' : 'on'}">Spente</button></div></div>
+      <p class="muted" style="font-size:14px">Ogni tanto, in basso, una riga "Per voi:" vi suggerisce una frase da dire o una cosa da evitare. Compare solo quando il bambino non deve guardare il drago: prima di premere play (sparisce al tocco), alla festa e al solletico finali, nella nanna. Mai durante la partita. Al massimo una per partita, e ognuna solo le prime volte. Se chiede cosa c'è scritto: «È un bigliettino per i grandi.» Tutte le frasi sono nelle istruzioni di ogni gioco.</p>`;
   }
 
   /* partite al giorno: un limite unico per tutta la mappa */
@@ -306,6 +328,7 @@
         : `<p style="margin-top:16px">Gemme vinte in tutto${Store.isTest() ? ' (debug)' : ''}: <b>${Store.get().gems}</b>, di cui <b>${Store.chestGems()}</b> nel forziere e le altre nella tana (il bambino non vede il numero, vede il tesoro crescere)</p>
       ${tanaSection()}`}
       ${daySection()}
+      ${tipsSection()}
       ${variantSection()}
       ${openSection()}
       ${defs.map(gameSection).join('')}
@@ -344,12 +367,14 @@
       }
     }));
     // note dell'adulto su una partita: – (non so) → sì → no → –
-    container.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => {
+    // si cambiano tenendo premuto 1 secondo, come l'ingranaggio e il bottone aggiorna: un tocco del bambino non fa nulla
+    container.querySelectorAll('[data-note]').forEach(b => holdToFire(b, 1000, () => {
       const g = Store.game(b.dataset.game), sess = g.sessions.find(x => x.date === b.dataset.date);
       if (!sess) return;
       const cur = sess[b.dataset.note], next = cur === undefined ? 'si' : cur === 'si' ? 'no' : undefined;
       Store.noteSession(b.dataset.game, b.dataset.date, b.dataset.note, next);
       b.textContent = noteLabel(next);
+      Sound.tap();
     }));
     container.querySelectorAll('[data-ignore]').forEach(b => b.addEventListener('click', () => {
       const land = Games.landOf(b.dataset.ignore);
@@ -364,6 +389,10 @@
         render(container, onClose);
       });
     });
+    container.querySelectorAll('[data-tips]').forEach(box => box.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b) return;
+      Store.setTipsOn(b.dataset.on === '1'); render(container, onClose);
+    }));
     container.querySelectorAll('[data-daylimit]').forEach(box => {
       box.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
