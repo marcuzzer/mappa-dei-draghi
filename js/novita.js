@@ -70,14 +70,14 @@
       ]
     },
     {
-      date: '20/12', title: 'Le gemme a decine',
+      date: '20/12', title: 'Le gemme a decine', provato: '22/12',
       text: 'Alla scena della sera il cucciolo raccoglie le gemme del prato a decine, anche quelle vinte oggi: sul coperchio ne restano 24, sul prato meno di 10. Al massimo 3 pezzi a sera; dal secondo pezzo le gemme entrano più in fretta, la scena dura al massimo 10 secondi circa. Il quinto pezzo resta da solo: se la raccolta ci arriverebbe, ci si ferma al quarto e il traguardo è la sera dopo. Nella sezione della tana la riga azzurra dice quante ne raccoglierà stasera.',
       try: [
         { label: 'Sera con il suo prato', tana: 'prossimo', go: 'map', hint: '"Sera con il suo prato" parte dalle gemme e dalla tana vere del bambino (che non cambiano), a torce spente: toccate il forziere con il fiocco.' }
       ]
     },
     {
-      date: '20/12', title: 'La tana la sera',
+      date: '20/12', title: 'La tana la sera', provato: '22/12',
       text: 'La scena dei pezzi è diventata l\'ultima della giornata. Quando le torce sono finite, sul forziere compare il fiocco: il bambino lo tocca, il cucciolo fa i pezzi pronti e poi papà e cucciolo si addormentano. Se non ci sono pezzi pronti, solo la buonanotte (3 secondi). I pezzi si contano con le gemme fino a ieri: nessuna partita di oggi "fa" il pezzo di stasera. Il traguardo (quinto pezzo) parte con lo stesso tocco. Se la sera salta, la scena si vede la mattina dopo, prima della prima partita. Di notte la tana si visita: dentro dormono, dopo un minuto il cucciolo riporta alla mappa. Nell\'area genitori, sezione della tana: "Buonanotte: chiudi la giornata adesso" per i giorni in cui non finisce le torce.',
       try: [
         { label: 'Sera con un pezzo', tana: 'primo-pezzo', go: 'map', hint: 'Sulla mappa, a torce spente, toccate il forziere con il fiocco. Finita la scena, toccate la casetta per entrare nella tana di notte.' },
@@ -86,7 +86,7 @@
       ]
     },
     {
-      date: '19/12', title: 'Il ponte di Iride (ancora nella nebbia)',
+      date: '19/12', title: 'Il ponte di Iride (ancora nella nebbia)', provato: '22/12',
       short: 'Il terzo gioco: la farfalla di Iride mostra su quali pietre saltare e il cucciolo le rifà nello stesso ordine. Per il bambino resta nella nebbia finché le sue partite non dicono che è pronto.',
       text: 'Il terzo gioco, per tenere a mente una strada. La farfalla di Iride mostra su quali pietre saltare, il cucciolo le rifà nello stesso ordine; all\'arrivo i colori delle pietre diventano un arcobaleno. Per il bambino resta nella nebbia: si apre da solo quando le sue partite lo dicono (vedi "Il ponte della memoria: quando si apre", più sotto), oppure con "Apri adesso". Le prove qui sotto sono sulla copia di debug.',
       try: [
@@ -98,11 +98,11 @@
       ]
     },
     {
-      date: '19/12', title: 'Il debug è una copia dei profili veri',
+      date: '19/12', title: 'Il debug è una copia dei profili veri', provato: '22/12',
       text: 'Accendendo il debug si copia tutto quello del bambino (gemme, tana, livelli, torce, terre aperte) e si gioca sulla copia: l\'app è identica alla sua, i dati veri non cambiano. Nel riquadro arancione: "Simula: domani mattina", "+10 gemme", "Ricopia dai profili veri". Nella sezione della tana una riga azzurra dice se toccando il forziere parte una scena, e se no perché. Accanto all\'ingranaggio c\'è il bottone aggiorna: tenerlo premuto un secondo.'
     },
     {
-      date: '19/12', title: 'La tana a pezzi',
+      date: '19/12', title: 'La tana a pezzi', provato: '22/12',
       text: 'Ogni oggetto della tana ha 5 pezzi da 10 gemme. Sul banco c\'è l\'oggetto in costruzione; ogni pezzo aggiunge una nota. Il quinto arriva sempre da solo, con la scena del traguardo. Le frasi da dire stanno nella sezione della tana, qui sotto.',
       try: [
         { label: 'Primo pezzo dei sandali', tana: 'primo-pezzo', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' },
@@ -111,16 +111,16 @@
       ]
     },
     {
-      date: '18/12', title: 'Due giocatori',
+      date: '18/12', title: 'Due giocatori', provato: '22/12',
       text: 'La casetta con il papà drago: il cucciolo verde a sinistra, la draghina lilla a destra. Chi ha finito le partite dorme sotto l\'ala.',
       try: [{ label: 'Apri la casetta', go: 'home', two: true }]
     },
     {
-      date: '18/12', title: 'Il drago conta meglio',
+      date: '18/12', title: 'Il drago conta meglio', provato: '22/12',
       text: 'Il livello del drago sale o scende contando solo i risvegli in cui il cucciolo stava camminando. Non si vede sullo schermo: cambia solo quando il gioco diventa più facile o più difficile.'
     },
     {
-      date: '18/12', title: 'La prima volta nella tana',
+      date: '18/12', title: 'La prima volta nella tana', provato: '22/12',
       text: 'La prima scena della tana, da guardare insieme: le gemme volano dal forziere alla casetta e nasce il primo pezzo.',
       try: [{ label: 'La prima volta', tana: 'prima-volta', go: 'map', hint: 'Sulla mappa toccate il forziere con il fiocco.' }]
     }
