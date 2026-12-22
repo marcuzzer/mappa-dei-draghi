@@ -375,13 +375,43 @@
     go([]);
     return out;
   }
+  /* controllo indipendente da allPaths: il percorso si può fare? (mai una situazione impossibile) */
+  function pathOk(p, n, side) {
+    if (!Array.isArray(p) || p.length !== n || new Set(p).size !== n) return false;
+    if (!p.every(j => Number.isInteger(j) && j >= 0 && j < STONES.length)) return false;
+    let sides = 0;
+    for (let k = 1; k < n; k++) {
+      const a = p[k - 1], b = p[k];
+      if (col(b) < col(a) || dist(a, b) > 430) return false;
+      if (col(b) === col(a)) {
+        sides++;
+        if (k >= 2 && col(p[k - 2]) === col(a)) return false;
+      }
+    }
+    return side ? (sides >= 1 && (n < 4 || sides <= 2)) : sides === 0;
+  }
+  const FIRST = [1, 3];   // il primo attraversamento in assoluto, sempre uguale
   const differs = (a, b) => !b || a.length !== b.length || a.filter((x, k) => x !== b[k]).length >= 2;
-  function newPath() {
-    const lv = LEVELS[state.level] || LEVELS[1];
-    let cands = allPaths(lv.n, lv.side);
-    const ok = cands.filter(p => differs(p, state.lastPath));
+  function pathFor(level, lastPath) {
+    const lv = LEVELS[level] || LEVELS[1];
+    let cands = allPaths(lv.n, lv.side).filter(p => pathOk(p, lv.n, lv.side));
+    // riserva: se un livello restasse senza percorsi (pietre o regole cambiate), quelli del livello 1
+    if (!cands.length) cands = allPaths(LEVELS[1].n, LEVELS[1].side).filter(p => pathOk(p, LEVELS[1].n, LEVELS[1].side));
+    if (!cands.length) return FIRST.slice();
+    const ok = cands.filter(p => differs(p, lastPath));
     if (ok.length) cands = ok;
     return pick(cands);
+  }
+  const newPath = () => pathFor(state.level, state.lastPath);
+  /* per la prova automatica: per ogni livello quanti percorsi ci sono e quanti non vanno */
+  function checkLevels() {
+    const out = {};
+    Object.entries(LEVELS).forEach(([k, lv]) => {
+      const all = allPaths(lv.n, lv.side);
+      out[k] = { paths: all.length, bad: all.filter(p => !pathOk(p, lv.n, lv.side)).length };
+    });
+    out.first = pathOk(FIRST, LEVELS[1].n, LEVELS[1].side);
+    return out;
   }
 
   /* ---------------- montaggio ---------------- */
@@ -519,7 +549,7 @@
   function newCrossing() {
     state.phase = 'shuffle'; state.lock = true;
     state.pos = -1; state.errors = 0; state.accompany = false;
-    state.path = state.first && state.crossing === 0 ? [1, 3] : newPath();
+    state.path = state.first && state.crossing === 0 ? FIRST.slice() : newPath();
     state.backGuide = state.level === 6 && !store().backGuided && !Store.skipIntro();
     state.rec = { path: state.path.slice(), images: [], choice: null, errors: [], fastErr: false, accompanied: false,
       rivedi: 0, rivisto: 0, demoTaps: 0, distractorTaps: 0, firstTouchMs: null, stepMs: [] };
@@ -1034,7 +1064,7 @@
     levels: LEVELS,
     mount, unmount, parentsTable,
     _debug: () => state,   // solo per i test automatici
-    _paths: allPaths,
+    _paths: allPaths, _pathOk: pathOk, _checkLevels: checkLevels, _pathFor: pathFor,
     guide: [
       'La farfalla di Iride mostra una strada sulle pietre del fiume; il bambino la tiene in mente e la rifà toccando le pietre nello stesso ordine. Allena a ricordare un percorso e ad aspettare la fine prima di partire. Non si perde mai: se sbaglia, la pietra fa "blub" e la farfalla rifà vedere la strada da dove è il cucciolo; dopo il secondo errore lo accompagna una pietra alla volta. La gemma è sempre la stessa.',
       'Prima di ogni attraversamento il bambino sceglie il cristallo da portare a casa: la goccia o la stella. Mentre la farfalla mostra la strada, toccare le pietre non fa niente. La testa del drago grande è l\'aiuto: prima di partire fa rivedere tutta la strada, dopo il primo passo la fa rivedere da dove è il cucciolo.',
