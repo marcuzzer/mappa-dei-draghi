@@ -124,14 +124,14 @@
         const seen = Store.game(d.id).tips || {};
         return `<p style="margin-top:14px"><b>${esc(d.title)}: frase per frase</b>${on ? '' : ' <span class="muted">(adesso sono spente tutte, qui sopra)</span>'}</p>
         ${d.tips.map(t => `<div class="row tipRow" style="align-items:flex-start;flex-wrap:nowrap">
-          <label class="switch" style="flex:none"><input type="checkbox" data-tipon="${d.id}.${t.key}" ${Store.tipOn(d.id, t.key) ? 'checked' : ''}><span class="slider"></span></label>
+          <label class="switch" style="flex:none"><input type="checkbox" data-tipon="${d.id}.${t.key}" ${Store.tipOn(d.id, t.key, t.def) ? 'checked' : ''}><span class="slider"></span></label>
           <div style="flex:1"><div>${esc(t.text(lilla))}</div><div class="muted" style="font-size:14px">${esc(t.when)} Vista finora: ${Math.min(seen[t.key] || 0, t.max)} volte su ${t.max}.</div></div>
           ${test ? `<button data-tiptry="${d.id}.${t.key}" style="flex:none">Prova</button>` : ''}</div>`).join('')}`;
       }).join('')}
       ${list.length ? (test
         ? `<div class="row" style="margin-top:12px"><button class="primary tips-export">Esporta la configurazione nel profilo vero</button></div>
       <p class="muted" style="font-size:14px">Qui in debug gli interruttori cambiano solo la copia. "Prova" apre il gioco e fa vedere quella frase da sola, al suo momento, anche se è spenta o già vista (le frasi di fine partita e della nanna al livello 1, per arrivarci presto; quelle della nanna come ultima partita di oggi). "Esporta" porta nel profilo vero (${esc(NAME[Store.profile()])}) le frasi accese e spente come le vedete qui; le partite e le frasi già viste restano quelle vere. Fuori dal debug gli interruttori cambiano direttamente il profilo vero.</p>`
-        : '<p class="muted" style="font-size:14px">Spenta, una frase non compare più; le altre restano. Per vederle una per una prima di decidere: modalità debug, poi "Prova" accanto a ogni frase.</p>') : ''}`;
+        : '<p class="muted" style="font-size:14px">All\'inizio sono accese solo le frasi che avete scelto voi; le altre si accendono qui, una per una. Spenta, una frase non compare più. Per vederle una per una prima di decidere: modalità debug, poi "Prova" accanto a ogni frase.</p>') : ''}`;
   }
 
   /* partite al giorno: un limite unico per tutta la mappa */

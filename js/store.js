@@ -281,17 +281,20 @@
     /* frasi per l'adulto sullo schermo dei giochi (accese finché l'adulto non le spegne) */
     tipsOn() { return load().adultTips !== false; },
     setTipsOn(on) { load().adultTips = !!on; save(); },
-    /* le stesse frasi una per una: accese finché l'adulto non ne spegne qualcuna (adultTipsOff: { gioco: [frasi spente] }) */
-    tipOn(gameId, key) { const o = load().adultTipsOff; return !(o && o[gameId] && o[gameId].includes(key)); },
+    /* le stesse frasi una per una. Ogni gioco dice quali sono accese all'inizio (def: false = spenta finché l'adulto
+       non la accende); quello che l'adulto sceglie qui vale per sempre (adultTipsPick: { gioco: { frase: sì/no } }) */
+    tipOn(gameId, key, def) {
+      const p = load().adultTipsPick, v = p && p[gameId] ? p[gameId][key] : undefined;
+      return typeof v === 'boolean' ? v : def !== false;
+    },
     setTipOn(gameId, key, on) {
-      const s = load(), o = s.adultTipsOff || {};
-      const a = (o[gameId] || []).filter(k => k !== key);
-      if (!on) a.push(key);
-      if (a.length) o[gameId] = a; else delete o[gameId];
-      if (Object.keys(o).length) s.adultTipsOff = o; else delete s.adultTipsOff;
+      const s = load(), p = s.adultTipsPick || {};
+      (p[gameId] = p[gameId] || {})[key] = !!on;
+      s.adultTipsPick = p;
       save();
     },
-    tipsOffOf(gameId) { const o = load().adultTipsOff; return o && o[gameId] ? o[gameId].slice() : []; },
+    /* frasi spente di un gioco (tips: [{ key, def }]), per i dati di ogni partita */
+    tipsOffOf(gameId, tips) { return (tips || []).filter(t => !this.tipOn(gameId, t.key, t.def)).map(t => t.key); },
     /* debug: la scelta delle frasi fatta qui (generale e una per una) passa al profilo vero dello stesso drago.
        Cambia solo queste due impostazioni: partite, gemme e frasi già viste restano quelle vere. */
     exportTips() {
@@ -302,8 +305,8 @@
       if (!real || typeof real !== 'object') return false;
       const s = load();
       real.adultTips = s.adultTips !== false;
-      if (s.adultTipsOff && Object.keys(s.adultTipsOff).length) real.adultTipsOff = JSON.parse(JSON.stringify(s.adultTipsOff));
-      else delete real.adultTipsOff;
+      if (s.adultTipsPick && Object.keys(s.adultTipsPick).length) real.adultTipsPick = JSON.parse(JSON.stringify(s.adultTipsPick));
+      else delete real.adultTipsPick;
       try { localStorage.setItem(k, JSON.stringify(real)); } catch (e) { return false; }
       return true;
     },
@@ -618,7 +621,7 @@
       if (old.dayLimit !== undefined) fresh.dayLimit = old.dayLimit;
       if (old.landGame) fresh.landGame = old.landGame;
       if (old.adultTips !== undefined) fresh.adultTips = old.adultTips;
-      if (old.adultTipsOff) fresh.adultTipsOff = old.adultTipsOff;
+      if (old.adultTipsPick) fresh.adultTipsPick = old.adultTipsPick;
       if (keepTreasure) { fresh.gems = old.gems; if (old.tana) fresh.tana = old.tana; }
       memory = fresh; save();
     }
