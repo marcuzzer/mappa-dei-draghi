@@ -518,7 +518,7 @@
       const night = nightOf(s, profile);
       const p = window.Store.tanaPending();
       if (p && p.kind === 'goodnight') return 'Torce spente: sul forziere c\'è il fiocco. Oggi non ci sono pezzi pronti: toccandolo, papà e cucciolo vanno a dormire (3 secondi).';
-      if (p && p.kind === 'finale') return `${night ? 'Stasera' : 'Stamattina'} c'è il traguardo: tenete premuto voi il forziere per 1,5 secondi, con il bambino accanto. Se il bambino lo tocca da solo, solo buonanotte: il traguardo passa alla sera dopo.`;
+      if (p && p.kind === 'finale') return `${night ? 'Stasera' : 'Stamattina'} c'è il traguardo: toccando il forziere il cucciolo finisce l'oggetto${night ? ', poi papà e cucciolo si addormentano' : ''}. Se potete, state accanto al bambino.`;
       if (p) return `Toccando il forziere parte la scena ${p.kind === 'first' ? 'della prima volta' : p.kind === 'short' ? 'breve' : 'normale'} (${p.count === 1 ? '1 pezzo' : p.count + ' pezzi'})${p.evening ? ', poi papà e cucciolo si addormentano' : p.kind === 'first' ? '' : ': è la scena di ieri sera, che non avevate visto; dopo la prima partita non c\'è più'}.`;
       if (!t.firstSeen) return n >= TANA_MIN || piecesOf(t) ? 'Niente scena: la prima volta va preparata dall\'adulto, con "Prepara la prima volta nella tana".'
         : `Niente scena: per la prima volta servono ${TANA_MIN} gemme nel forziere, ne mancano ${TANA_MIN - n}.`;
@@ -527,7 +527,7 @@
       let ready = Math.min(t.readyDate === d ? (t.ready || 0) : PER_EVENING, PER_EVENING, fits(n));
       if (ready > 0) ready = have >= 4 ? 1 : Math.min(ready, 4 - have);
       const lawn = Math.max(0, n - 24);
-      if (ready > 0) return `Con le gemme di adesso (${lawn} sul prato), stasera a torce spente il cucciolo ne raccoglie ${ready * 10}: ${ready === 1 ? 'un pezzo' : ready + ' pezzi'}${have >= 4 ? ', il traguardo (tenete premuto voi il forziere)' : have + ready >= 4 && lawn - ready * 10 >= 10 ? '; il traguardo resta per la sera dopo' : ''}. Le gemme di oggi contano anche loro. Di giorno il forziere tintinna e basta.`;
+      if (ready > 0) return `Con le gemme di adesso (${lawn} sul prato), stasera a torce spente il cucciolo ne raccoglie ${ready * 10}: ${ready === 1 ? 'un pezzo' : ready + ' pezzi'}${have >= 4 ? ', il traguardo' : have + ready >= 4 && lawn - ready * 10 >= 10 ? '; il traguardo resta per la sera dopo' : ''}. Le gemme di oggi contano anche loro. Di giorno il forziere tintinna e basta.`;
       return `Con le gemme di adesso stasera solo buonanotte: sul prato ce ne sono ${lawn}, per un pezzo ne servono 10.`;
     },
     /* ripristino del tesoro (gemme e tana) dal file di "Manda i dati".

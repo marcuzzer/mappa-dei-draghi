@@ -228,7 +228,7 @@
     // frasi per l'adulto
     let say = '';
     if (t.firstSeen && oldObjs) say += `<p class="say${!cur ? ' new' : ''}">«Adesso il papà drago fa tesori più grandi, ci vuole più tempo.»<br><span class="muted" style="font-size:14px">Se vuoi, dilla tu prima di aprire la tana. Non è obbligatorio.</span></p>`;
-    if (have === 4) say += `<p class="say">«Il prossimo pezzo finisce ${short}.»<br><span class="muted" style="font-size:14px">Ditelo la sera, a torce spente, mai per proporre un'altra partita. Il traguardo lo avviate voi tenendo premuto il forziere.</span></p>`;
+    if (have === 4) say += `<p class="say">«Il prossimo pezzo finisce ${short}.»<br><span class="muted" style="font-size:14px">Ditelo la sera, a torce spente, mai per proporre un'altra partita. Il traguardo parte da solo toccando il forziere: se potete, siate accanto.</span></p>`;
     if (t.firstSeen) say += `<p class="say">La sera: «Le torce sono finite: andiamo a mettere a letto il cucciolo.» Dopo: «Domani il drago si risveglia.»<br><span class="muted" style="font-size:14px">Da evitare: «Ancora una e finisci il pezzo», «Se fai il bravo domani...». Se l'ultima partita è andata male o è agitato, non insistete: la scena resta fino a domattina, prima della prima partita.</span></p>`;
     finishedToday.forEach(o => { say += `<p class="say">«Oggi ${ART[o.type][0]} ${ART[o.type][1]}.» Frasi: «Ci sono volute tante sere», «Le hai messe una alla volta». Da evitare: «Bravo, hai vinto».<br><span class="muted" style="font-size:14px">La storia, se volete raccontarla: ${Tana.OBJECTS[o.type].story}</span></p>`; });
     // prossimo pezzo

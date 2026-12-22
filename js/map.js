@@ -273,34 +273,23 @@
       });
     });
 
-    /* forziere: con il fiocco parte la scena della tana; senza, tintinna e basta.
-       Il traguardo lo avvia l'adulto, tenendo premuto 1,5 secondi: un tocco breve dà solo la buonanotte
-       e il traguardo passa alla sera dopo. */
+    /* forziere: con il fiocco parte la scena della tana (traguardo compreso); senza, tintinna e basta. */
     const root = container.querySelector('#map-root');
     const svgEl = container.querySelector('svg.stage');
     const chest = container.querySelector('.chest');
-    let chestDown = false, holdTimer = null;
-    const clearHold = () => { clearTimeout(holdTimer); holdTimer = null; };
+    let chestDown = false;
     chest.addEventListener('pointerdown', () => {
       if (root.classList.contains('busy')) return;
       chestDown = true;
-      const p = Store.tanaPending();
-      if (p && p.finale && onTana) holdTimer = setTimeout(() => { holdTimer = null; chestDown = false; Sound.unlock(); startTana(Store.tanaPending()); }, 1500);
     });
-    chest.addEventListener('pointerleave', () => { chestDown = false; clearHold(); });
-    chest.addEventListener('pointercancel', () => { chestDown = false; clearHold(); });
+    chest.addEventListener('pointerleave', () => { chestDown = false; });
+    chest.addEventListener('pointercancel', () => { chestDown = false; });
     chest.addEventListener('contextmenu', e => e.preventDefault());
     chest.addEventListener('pointerup', () => {
-      clearHold();
       if (!chestDown || root.classList.contains('busy')) return; chestDown = false;
       Sound.unlock();
-      let p = Store.tanaPending();
+      const p = Store.tanaPending();
       if (!p || !onTana) { jingle(); return; }
-      if (p.finale) {
-        // tocco breve sul traguardo: la sera solo buonanotte, la mattina tintinna
-        if (!p.evening) { jingle(); return; }
-        p = { kind: 'goodnight', count: 0, evening: true };
-      }
       startTana(p);
     });
     const home = container.querySelector('.home');
