@@ -15,19 +15,23 @@
   const KINDS = [
     { k: 'stopWarn',  label: 'Al preavviso',  color: '#3E8E5A' },
     { k: 'stopAwake', label: 'In tempo',      color: '#9CD08A' },
-    { k: 'caught',    label: 'Visto',         color: '#E3A33B' },
+    { k: 'caughtWalk', label: 'Visto camminando', color: '#E3A33B' },
+    { k: 'caughtRetouch', label: 'Visto dopo un ritocco', color: '#B9A3D6' },
     { k: 'idle',      label: 'Non camminava', color: '#CFC6B4' }
   ];
+  // partite di prima del 22/12/2026: c'era solo "visto", senza distinguere i ritocchi
+  const kindVal = (s, k) => (s.caughtWalk === undefined ? (k === 'caughtWalk' ? s.caught : k === 'caughtRetouch' ? 0 : s[k]) : s[k]) || 0;
 
   /* una barra per partita: come si distribuiscono i risvegli */
   function bar(s) {
     if (s.stopWarn === undefined || !s.awakes) return '';
     return `<div class="bar">${KINDS.map(x => {
-      const v = s[x.k] || 0;
+      const v = kindVal(s, x.k);
       return v ? `<span style="width:${(v / s.awakes * 100).toFixed(1)}%;background:${x.color}"></span>` : '';
     }).join('')}</div>`;
   }
   const val = (s, k) => (s[k] === undefined ? '-' : s[k]);
+  const noteLabel = v => (v === 'si' ? 'sì' : v === 'no' ? 'no' : '–');
 
   function variantSection() {
     return Games.LANDS.filter(l => (l.variants || []).filter(v => Games.get(v)).length > 1).map(l => {
@@ -56,11 +60,16 @@
       ${sessions.length ? def.parentsTable(sessions.slice(0, 40), fmtDate) : '<p class="muted">Ancora nessuna partita.</p>'}
       ${fixSection(def)}`;
     }
+    const hasStal = sessions.some(s => s.stalWalk !== undefined);
     const rows = sessions.slice(0, 40).map(s => `<tr>
         <td>${fmtDate(s.date)}</td><td>${s.level}</td><td>${s.gems}${s.completed ? '' : ' (uscito)'}</td>
-        <td>${s.awakes}</td><td>${val(s, 'stopWarn')}</td><td>${val(s, 'stopAwake')}</td><td>${s.caught}</td><td>${val(s, 'idle')}</td>
+        <td>${s.awakes}</td><td>${val(s, 'stopWarn')}</td><td>${val(s, 'stopAwake')}</td><td>${s.caughtWalk === undefined ? s.caught : s.caughtWalk}</td><td>${val(s, 'idle')}</td>
         <td>${bar(s)}</td>
+        <td>${s.retouch === undefined ? '-' : s.retouch}</td>
+        <td><button class="purpose" data-note="onPurpose" data-game="${def.id}" data-date="${s.date}">${noteLabel(s.onPurpose)}</button></td>
+        ${hasStal ? `<td>${s.level >= 7 ? `<button class="purpose" data-note="angry" data-game="${def.id}" data-date="${s.date}">${noteLabel(s.angry)}</button>` : ''}</td>` : ''}
         <td>${s.stirs ? s.stirStops + '/' + s.stirs : '-'}</td>
+        ${hasStal ? `<td>${s.stalWalk ? s.stalOk + '/' + s.stalWalk : '-'}</td>` : ''}
         <td>${Math.round(s.seconds / 60 * 10) / 10} min</td></tr>`).join('');
     return `
       <h2>${def.title}</h2>
@@ -70,16 +79,20 @@
       <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
       <h2 style="font-size:17px">Partite</h2>
       ${sessions.length ? `<div style="overflow-x:auto"><table>
-        <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Risvegli</th><th>Al preavviso</th><th>In tempo</th><th>Visto</th><th>Non camminava</th><th>Andamento</th><th>Falsi allarmi</th><th>Durata</th></tr></thead>
+        <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Risvegli</th><th>Al preavviso</th><th>In tempo</th><th>Visto camminando</th><th>Non camminava</th><th>Andamento</th><th>Ritocchi</th><th>Apposta?</th>${hasStal ? '<th>Arrabbiato?</th>' : ''}<th>Falsi allarmi</th>${hasStal ? '<th>Stalattite</th>' : ''}<th>Durata</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
         <p class="muted" style="margin-top:12px;font-size:14px">
         <b>Risvegli</b>: volte in cui il drago ha aperto gli occhi (le prime due veglie guidate non contano).
         <b>Al preavviso</b>: camminava e ha staccato il dito appena il drago ha smesso di russare, prima che aprisse l'occhio. È la risposta migliore.
         <b>In tempo</b>: ha staccato il dito a drago già sveglio, ma prima di essere visto.
-        <b>Visto</b>: il drago l'ha visto muoversi.
+        <b>Visto camminando</b>: il drago l'ha visto mentre camminava ancora, cioè non si è fermato in tempo. È l'unica voce che fa scendere il livello.
+        <b>Ritocchi</b>: volte in cui ha rimesso il dito a drago già sveglio, dopo essersi fermato. Spesso è per vedere lo sbuffo: non fa né salire né scendere il livello. Se la volta che il drago lo vede è un ritocco, nella barra è in lilla.
+        <b>Apposta?</b>: toccate il bottone dopo la partita se vi è sembrato che si facesse prendere apposta (sì, no, non so). Resta nei dati che mandate.${hasStal ? `
+        <b>Arrabbiato?</b> (dal livello 7): segnatelo se avete visto "non è giusto", colpi forti sullo schermo o voglia di smettere: i numeri non vedono la frustrazione.` : ''}
         <b>Non camminava</b>: quando il drago ha smesso di russare il cucciolo era già fermo. Non vuol dire distrazione.
         <b>Andamento</b>: le stesse quattro voci in proporzione: ${KINDS.map(x => `<span class="dot" style="background:${x.color}"></span>${x.label.toLowerCase()}`).join(', ')}. Conta come cambiano nel tempo, non la singola partita.
-        <b>Falsi allarmi</b> (livello 5): volte in cui si è fermato, su quelle in cui il drago si è mosso nel sonno. Fermarsi lì non è un errore.</p>`
+        <b>Falsi allarmi</b> (dal livello 5): volte in cui si è fermato, su quelle in cui il drago si è mosso nel sonno. Fermarsi lì non è un errore.${hasStal ? `
+        <b>Stalattite</b> (dal livello 7): volte in cui era fermo quando è caduta, su quelle in cui ha cominciato a tremare mentre camminava.` : ''}</p>`
         : '<p class="muted">Ancora nessuna partita.</p>'}
       ${fixSection(def)}`;
   }
@@ -330,6 +343,14 @@
         Store.moveSession(b.dataset.move, b.dataset.date, land && land.id); render(container, onClose);
       }
     }));
+    // note dell'adulto su una partita: – (non so) → sì → no → –
+    container.querySelectorAll('[data-note]').forEach(b => b.addEventListener('click', () => {
+      const g = Store.game(b.dataset.game), sess = g.sessions.find(x => x.date === b.dataset.date);
+      if (!sess) return;
+      const cur = sess[b.dataset.note], next = cur === undefined ? 'si' : cur === 'si' ? 'no' : undefined;
+      Store.noteSession(b.dataset.game, b.dataset.date, b.dataset.note, next);
+      b.textContent = noteLabel(next);
+    }));
     container.querySelectorAll('[data-ignore]').forEach(b => b.addEventListener('click', () => {
       const land = Games.landOf(b.dataset.ignore);
       if (confirm(`La partita del ${fmtDate(b.dataset.date)} non conta? Se era di oggi, la torcia torna accesa.`)) {
@@ -422,6 +443,8 @@
       if (t.game) {
         Store.setProfile('verde'); Store.debugFreshDay();
         if (t.level) Store.game(t.game).level = t.level;
+        if (t.set) Object.assign(Store.game(t.game), t.set);
+        if (t.dayLimit) Store.get().dayLimit = t.dayLimit;
         if (t.firstTime) { const g = Store.game(t.game); g.sessions = []; g.firstDone = false; g.backGuided = false; }
         Store.save();
         if (goTo && goTo.game) { goTo.game(t.game); return; }

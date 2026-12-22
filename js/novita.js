@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '22/12/2026';
+  const VERSION = '22/12/2026, sera';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
@@ -12,6 +12,16 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '22/12, sera', title: 'Il drago: lo sbuffo diventa noioso, la sfida cresce',
+      text: 'Dopo la revisione degli esperti. 1) Il livello non scende più quando il bambino rimette il dito a drago sveglio per farsi sbuffare (ritocco): scende solo se il drago lo vede mentre cammina ancora, in due partite di fila. Una volta sola, in silenzio, il livello torna al 5. 2) Lo sbuffo è più povero: "mmh" assonnato, una nuvoletta grigia lo avvolge e lo porta indietro, niente tosse. 3) A fine partita, anche nella versione A, il drago si sveglia contento e si gioca al solletico; una volta per partita lo "sbuffo bello" con la capriola: è il momento in cui svegliarlo è permesso. 4) Dal livello 7 la sua idea delle cose che cadono: una stalattite trema e ci si ferma anche lì; se è fermo, un cristallo va sulla parete vicino al nido e ci resta per sempre. Livelli fino al 10. 5) Dal terzo giorno di gioco il drago fa scenette quando si riaddormenta e i falsi allarmi hanno quattro forme; dal quinto un sogno diverso ogni sera nella nanna. Arrivano una alla volta apposta; in debug ci sono subito. Nella tabella del drago: "Visto camminando", "Ritocchi" e il bottone "Apposta?" da toccare voi. Attenzione: con la nuova regola il ponte risulta pronto e si apre domattina; se volete aspettare, "Rimanda di un giorno" nella sezione del ponte. Frasi e cose da osservare: nelle istruzioni del drago qui sotto.',
+      try: [
+        { label: 'Drago: fine partita e solletico', game: 'drago', level: 1, set: { guidedLeft: 0 }, hint: 'Livello 1 per arrivare presto alla fine: dopo la terza gemma toccate il drago tre volte (o con due dita) per lo sbuffo bello.' },
+        { label: 'Livello 7: prima stalattite', game: 'drago', level: 7, set: { stalGuidedLeft: 2, guidedLeft: 0 }, hint: 'Tenete premuto: quando la stalattite trema, se il dito resta giù compare la mano che dice di staccarlo. Le prime due sono guidate, poi no.' },
+        { label: 'Livello 10', game: 'drago', level: 10, set: { stalGuidedLeft: 0, guidedLeft: 0 }, hint: 'Con l\'anfora, la pittura e lo scudo sulla parete. A volte la stalattite trema proprio mentre il drago si sta svegliando.' },
+        { label: 'Ultima partita: la nanna col sogno', game: 'drago', level: 1, dayLimit: 1, set: { guidedLeft: 0 }, hint: 'È l\'ultima partita di oggi nella copia di debug: dopo il solletico, nanna con il sogno della sera.' }
+      ]
+    },
     {
       date: '22/12', title: 'Il traguardo parte con un tocco',
       text: 'Il traguardo (quinto pezzo) non chiede più di tenere premuto il forziere: la sera, a torce spente, basta il tocco del bambino sul fiocco, come per gli altri pezzi. Prima un tocco breve dava solo la buonanotte e il traguardo slittava alla sera dopo. Se potete, state accanto al bambino in quel momento, ma non serve fare niente. In debug: "Traguardo di sera" usa l\'oggetto vero del bambino portato a 4 pezzi; "Simula: domani mattina" chiude l\'area genitori e porta subito alla mappa del giorno dopo.',

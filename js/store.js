@@ -226,6 +226,15 @@
       save();
       return true;
     },
+    /* area genitori: una nota dell'adulto su una partita (es. "sembrava apposta?") */
+    noteSession(gameId, date, field, value) {
+      const s = load(), g = s.games[gameId];
+      const sess = g && g.sessions.find(x => x.date === date);
+      if (!sess) return false;
+      if (value === undefined || value === null) delete sess[field]; else sess[field] = value;
+      save();
+      return true;
+    },
     /* modalità debug */
     isTest() { return test; },
     testUntil,

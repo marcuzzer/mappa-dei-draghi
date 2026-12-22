@@ -132,6 +132,24 @@
       n.g.gain.linearRampToValueAtTime(0.45, t + 0.05);
       n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.55);
     },
+    /* "mmh" basso e corto: il drago ha visto il cucciolo (22/12/2026, scena povera) */
+    grumble() {
+      if (!ctx) return;
+      // assonnato, non severo; scende ed è corto, così non somiglia al "mmh?" della veglia, che sale
+      tone('triangle', 150, 112, 0.24, 0.1);
+      tone('sine', 300, 224, 0.24, 0.05);
+    },
+    /* nuvoletta più piccola e più piana del vecchio sbuffo */
+    puffSoft() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const n = noise(0.45, 'lowpass', 900, 0.8);
+      n.f.frequency.setValueAtTime(900, t);
+      n.f.frequency.exponentialRampToValueAtTime(220, t + 0.4);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(0.22, t + 0.06);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    },
     /* il cucciolo tossisce piano */
     cough() {
       if (!ctx) return;
@@ -210,6 +228,106 @@
         const f = 300 + k * 40 + (i % 2) * 70;
         tone('triangle', f, f * 0.85, 0.09, 0.1 + 0.04 * k, i * 0.11);
       }
+    },
+    /* lo "sbuffo bello" del solletico: "ah... ah... ciuff!" morbido e caldo */
+    bigSneeze() {
+      if (!ctx) return;
+      tone('sine', 260, 380, 0.35, 0.09);
+      tone('sine', 300, 460, 0.35, 0.1, 0.42);
+      const t = ctx.currentTime + 0.85;
+      const n = noise(0.7, 'lowpass', 1100, 0.7);
+      n.f.frequency.setValueAtTime(1100, t);
+      n.f.frequency.exponentialRampToValueAtTime(300, t + 0.6);
+      n.g.gain.setValueAtTime(0, t);
+      n.g.gain.linearRampToValueAtTime(0.32, t + 0.05);
+      n.g.gain.exponentialRampToValueAtTime(0.001, t + 0.65);
+    },
+    /* stalattite: "crac-crac" secco e piano, come un guscio di noce */
+    crack() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.09].forEach(dt => {
+        const n = noise(0.05, 'highpass', 1800, 1.2);
+        n.g.gain.setValueAtTime(0.22, t + dt);
+        n.g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.04);
+      });
+    },
+    /* "tin": il cristallo cade (alto, come un bicchiere sfiorato); soft: arriva sulla parete */
+    tin(soft) {
+      if (!ctx) return;
+      const f = soft ? 2637 : 2093;
+      tone('sine', f, f, 0.6, soft ? 0.05 : 0.1);
+      tone('sine', f * 2.01, f * 2.01, 0.35, soft ? 0.02 : 0.04);
+    },
+    /* "plic": una goccia d'acqua, piccola e piana */
+    plic() {
+      if (!ctx) return;
+      tone('sine', 1400, 600, 0.07, 0.07);
+    },
+    /* reazioni comiche del drago quando si riaddormenta */
+    ehQ() {
+      if (!ctx) return;
+      tone('triangle', 180, 200, 0.16, 0.09);
+      tone('triangle', 230, 320, 0.22, 0.09, 0.2);
+    },
+    snif() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.2, 0.4].forEach(dt => {
+        const n = noise(0.12, 'bandpass', 2600, 2);
+        n.g.gain.setValueAtTime(0, t + dt);
+        n.g.gain.linearRampToValueAtTime(0.18, t + dt + 0.04);
+        n.g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.11);
+      });
+    },
+    heldSneeze() {
+      if (!ctx) return;
+      tone('sine', 260, 360, 0.3, 0.07);
+      tone('sine', 300, 420, 0.3, 0.07, 0.38);
+      tone('sine', 330, 240, 0.25, 0.05, 0.8);
+    },
+    mumble() {
+      if (!ctx) return;
+      [0, 0.15, 0.3].forEach((dt, i) => tone('triangle', [130, 115, 140][i], [120, 110, 125][i], 0.13, 0.08, dt));
+    },
+    /* falsi allarmi: coda che spazza, zampa che gratta, mangia nel sonno */
+    fss() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.38, 0.76].forEach(dt => {
+        const n = noise(0.3, 'bandpass', 3000, 0.8);
+        n.g.gain.setValueAtTime(0, t + dt);
+        n.g.gain.linearRampToValueAtTime(0.12, t + dt + 0.1);
+        n.g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.28);
+      });
+    },
+    grat() {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      [0, 0.12, 0.36, 0.48].forEach(dt => {
+        const n = noise(0.08, 'bandpass', 1600, 3);
+        n.g.gain.setValueAtTime(0.16, t + dt);
+        n.g.gain.exponentialRampToValueAtTime(0.001, t + dt + 0.07);
+      });
+    },
+    gnam() {
+      if (!ctx) return;
+      [0, 0.3].forEach(dt => { tone('triangle', 200, 160, 0.12, 0.08, dt); tone('triangle', 170, 150, 0.1, 0.06, dt + 0.14); });
+    },
+    /* occhiolino del cucciolo */
+    ting() {
+      if (!ctx) return;
+      tone('sine', 1760, 1760, 0.25, 0.06);
+    },
+    /* passo leggero, acquattato */
+    tip() {
+      if (!ctx) return;
+      tone('triangle', 900, 700, 0.04, 0.05);
+    },
+    /* il cucciolo ride facendo la capriola */
+    cubGiggle() {
+      if (!ctx) return;
+      [0, 0.12, 0.24, 0.36].forEach((dt, i) => tone('triangle', 700 + (i % 2) * 140, 620, 0.08, 0.09, dt));
     },
     /* anello di fumo */
     ring() {

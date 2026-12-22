@@ -50,17 +50,24 @@
     const clean = s => s.completed && !s.easyAccepted;
     const t = Store.tana();
     const tanaDay = t.firstSeen ? Store.sessionDay({ date: t.firstSeen }) : null;
+    // drago: dal 22/12/2026 contano solo le volte in cui il drago l'ha visto mentre camminava ancora,
+    // non i ritocchi (dito rimesso a drago sveglio: provocazioni). Per le partite di prima si stimano
+    // togliendo i ritocchi dalle catture.
+    const isDrago = s => s._game === 'drago' || s._game === 'drago-b';
+    const caughtWalk = s => (s.caughtWalk !== undefined ? s.caughtWalk : Math.max(0, (s.caught || 0) - (s.retouch || 0)));
+    const walkOf = s => (s.walk !== undefined ? s.walk : Math.max(0, (s.awakes || 0) - (s.idle || 0)));
+    // riusciti = risvegli in cui camminava meno quelli in cui l'ha visto camminando (formula del neuropsicologo)
+    const walkOkOf = s => (s.caughtWalk !== undefined && s.walkOk !== undefined ? s.walkOk : Math.max(0, walkOf(s) - caughtWalk(s)));
     // livelli scesi negli ultimi 3 giorni: una partita a un livello più basso della partita prima dello stesso gioco
+    // (per il drago solo se la partita prima aveva davvero troppi stop mancati camminando)
     const dropped = ['drago', 'drago-b', 'vulcano'].some(id => {
       const ss = past.filter(s => s._game === id);
-      return ss.some((s, i) => i > 0 && last3.includes(s._day) && s.level < ss[i - 1].level);
+      return ss.some((s, i) => i > 0 && last3.includes(s._day) && typeof s.level === 'number' && s.level < ss[i - 1].level &&
+        (!isDrago(s) || caughtWalk(ss[i - 1]) > walkOf(ss[i - 1]) / 3));
     });
-    const drago = past.filter(s => s._game === 'drago' || s._game === 'drago-b').slice(-2);
+    const drago = past.filter(isDrago).slice(-2);
     let walk = 0, ok = 0;
-    drago.forEach(s => {
-      const w = s.walk !== undefined ? s.walk : Math.max(0, (s.awakes || 0) - (s.idle || 0));
-      walk += w; ok += s.walkOk !== undefined ? s.walkOk : Math.max(0, w - (s.caught || 0));
-    });
+    drago.forEach(s => { walk += walkOf(s); ok += walkOkOf(s); });
     const vul = past.filter(s => s._game === 'vulcano');
     const vul4 = vul.filter(s => s.level >= 4).length;
     const vulLast = vul.filter(s => last3.includes(s._day));
