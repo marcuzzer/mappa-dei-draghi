@@ -6,12 +6,22 @@
 (function () {
   const VERSION = '22/12/2026, sera 4';
 
-  /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
+  /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
+     title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
+     text: tutto il resto, dentro "Tutti i dettagli" (i punti "1) ... 2) ..." diventano un elenco).
+     Senza short si usa la prima frase di text. provato: 'GG/MM' quando l'adulto dice di aver provato la novità:
+     la voce passa nell'accordion chiuso "Già provate".
+     try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
      go: 'map' (mappa del cucciolo) o 'home' (casetta); tana: preparazione (Store.debugTana); two: casetta con due draghi;
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '22/12, sera', title: 'Novità più corte da leggere',
+      short: 'Ogni novità mostra il titolo, una frase e i bottoni "Prova"; il resto è in "Tutti i dettagli". Quando dite di averne provata una, passa in "Già provate", in fondo a questo riquadro, chiusa.',
+      text: 'Le spiegazioni lunghe con i punti 1), 2)... diventano un elenco numerato. Quando i suggerimenti per le prove sono lunghi stanno in "Come provarle". Gli accordion aperti restano aperti finché non uscite dall\'area genitori.'
+    },
     {
       date: '22/12, sera', title: 'Il drago: le vostre note a fine partita, frasi una per una',
       text: 'A fine partita del drago, in basso a destra, compare "Per voi (tenete premuto)" con «Sbuffo per ridere?» e, dal livello 7, «Partita pesante?». Sono le note "Apposta?" e "Arrabbiato?" della tabella, con etichette scelte dallo psicologo perché non descrivono il bambino. Si cambiano tenendo premuto un secondo (sì, no, –): un tocco veloce non fa nulla. Compaiono a ogni fine partita, anche senza sbuffi, così non diventano un segnale d\'errore; nella nanna dopo la frase del sogno. Le frasi per voi del drago ora si accendono e spengono una per una, come quelle del vulcano. Controllati tutti i giochi: in nessuno si può finire in una situazione senza soluzione.',
@@ -29,6 +39,7 @@
     },
     {
       date: '22/12, sera', title: 'Il vulcano: si vede perché la lava cambia, livelli fino al 10',
+      short: 'Quando la lava cambia si vede perché: grumi scuri, gocce gialle o un fiotto arancione scendono dallo scivolo. I livelli arrivano al 10 e sul fianco del vulcano nasce la fucina di Efesto.',
       text: 'Dopo la revisione degli esperti. 1) Quando la lava cambia, adesso si vede perché: dal vulcano scendono lungo lo scivolo grumi scuri ("blob", lava densa, va meno lontano), gocce gialle ("plic", lava fluida, va più lontano) o un fiotto arancione ("glu", torna normale). Poi il cucciolo si gira e infila il rametto nel secchio. La maniglia si sblocca dopo circa due secondi e mezzo; la leva resta sempre libera. 2) Livelli nuovi. 7: lo stampo è stretto, una sola tacca giusta, e la lava cambia a ogni gemma. 8: a volte lo stampo scivola in un altro posto, a volte cambia la lava. 9: una volta cambiano tutte e due insieme. 10: ogni partita è uno dei livelli dal 4 al 9, mai lo stesso due volte di fila. 3) Dal 6 si sale più piano: due partite di fila con al massimo 2 tiri per gemma, giocate in almeno due giorni diversi su quel livello. Per lasciare il 7 deve spostare la leva prima di tirare almeno una volta su due quando la lava cambia; per lasciare l\'8 deve prendere al primo tiro almeno metà delle gemme. Dal 7 si scende solo dopo due partite di fila sopra i 3 tiri per gemma, o dopo un\'uscita subito dopo un tiro non riuscito. Se resta 4 giorni al 7 o all\'8 non sale da solo: compare un avviso giallo e decidete voi. 4) Sul fianco del vulcano compare la fucina di Efesto, un oggetto per ogni livello raggiunto (incudine, mantice, campana, cagnolino d\'oro). Fanno lo stesso suono a ogni gemma, anche quelle aiutate: non prometteteli mai come premio. 5) Nella tabella del vulcano: "Prevede la lava" (quante volte, dopo un cambio di lava, ha spostato la leva prima del primo tiro, e dopo quanti secondi), "Colpa al gioco?" da tenere premuto un secondo, e avvisi gialli (livello nuovo, discesa, fermo da giorni, fretta, partite troppo corte). Frasi da dire, cose da evitare e il gioco del miele e dell\'acqua: nelle istruzioni del vulcano qui sotto.',
       try: [
         { label: 'Livello 6: lava densa, poi fluida', game: 'vulcano', level: 6, set: { trySeq: ['d', 'f'] }, hint: 'Nelle prove del livello 6 la lava cambia sempre nello stesso ordine: guardate cosa scende dallo scivolo e il cucciolo che si gira verso il secchio.' },
@@ -41,6 +52,7 @@
     },
     {
       date: '22/12, sera', title: 'Il drago: lo sbuffo diventa noioso, la sfida cresce',
+      short: 'Gli sbuffi cercati apposta non fanno più scendere il livello e lo sbuffo è più noioso. A fine partita c\'è il solletico, e dal livello 7 arrivano le stalattiti (fino al 10). Attenzione: con la regola nuova il ponte si apre domattina, se non premete "Rimanda di un giorno".',
       text: 'Dopo la revisione degli esperti. 1) Il livello non scende più quando il bambino rimette il dito a drago sveglio per farsi sbuffare (ritocco): scende solo se il drago lo vede mentre cammina ancora, in due partite di fila. Una volta sola, in silenzio, il livello torna al 5. 2) Lo sbuffo è più povero: "mmh" assonnato, una nuvoletta grigia lo avvolge e lo porta indietro, niente tosse. 3) A fine partita, anche nella versione A, il drago si sveglia contento e si gioca al solletico; una volta per partita lo "sbuffo bello" con la capriola: è il momento in cui svegliarlo è permesso. 4) Dal livello 7 la sua idea delle cose che cadono: una stalattite trema e ci si ferma anche lì; se è fermo, un cristallo va sulla parete vicino al nido e ci resta per sempre. Livelli fino al 10. 5) Dal terzo giorno di gioco il drago fa scenette quando si riaddormenta e i falsi allarmi hanno quattro forme; dal quinto un sogno diverso ogni sera nella nanna. Arrivano una alla volta apposta; in debug ci sono subito. Nella tabella del drago: "Visto camminando", "Ritocchi" e i bottoni "Apposta?" e "Arrabbiato?" da tenere premuti un secondo (un tocco veloce non fa nulla). 6) Frasi per voi sullo schermo: in basso, "Per voi:", solo prima di premere play, alla festa e al solletico finali e nella nanna, mai durante la partita, una per partita e solo le prime volte. Si spengono nella sezione "Frasi per voi sullo schermo". Attenzione: con la nuova regola il ponte risulta pronto e si apre domattina; se volete aspettare, "Rimanda di un giorno" nella sezione del ponte. Tutte le frasi e le cose da osservare: nelle istruzioni del drago qui sotto.',
       try: [
         { label: 'Drago: fine partita e solletico', game: 'drago', level: 1, set: { guidedLeft: 0 }, hint: 'Livello 1 per arrivare presto alla fine: dopo la terza gemma toccate il drago tre volte (o con due dita) per lo sbuffo bello.' },
@@ -74,6 +86,7 @@
     },
     {
       date: '19/12', title: 'Il ponte di Iride (ancora nella nebbia)',
+      short: 'Il terzo gioco: la farfalla di Iride mostra su quali pietre saltare e il cucciolo le rifà nello stesso ordine. Per il bambino resta nella nebbia finché le sue partite non dicono che è pronto.',
       text: 'Il terzo gioco, per tenere a mente una strada. La farfalla di Iride mostra su quali pietre saltare, il cucciolo le rifà nello stesso ordine; all\'arrivo i colori delle pietre diventano un arcobaleno. Per il bambino resta nella nebbia: si apre da solo quando le sue partite lo dicono (vedi "Il ponte della memoria: quando si apre", più sotto), oppure con "Apri adesso". Le prove qui sotto sono sulla copia di debug.',
       try: [
         { label: 'Gioca al ponte', game: 'ponte', hint: '"Gioca al ponte" apre il gioco al livello della copia di debug (all\'inizio è il 1). "La prima volta" è come la vedrà il bambino: goccia già scelta, strada lenta, mano sulla prima pietra.' },

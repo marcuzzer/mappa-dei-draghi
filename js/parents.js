@@ -208,14 +208,40 @@
       : `<p class="muted">Per provare l'app esattamente com'è per il bambino, senza toccare i suoi dati: si fa una copia dei profili veri e si gioca sulla copia. Ci sono i comandi per simulare il giorno dopo e aggiungere gemme. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
   }
 
-  /* novità delle ultime versioni: i bottoni "Prova" accendono il debug (se è spento), preparano il profilo di debug e portano alla scena */
+  /* novità delle ultime versioni: i bottoni "Prova" accendono il debug (se è spento), preparano il profilo di debug e portano alla scena.
+     A piramide: titolo, una frase (short), i bottoni; il testo intero dentro "Tutti i dettagli".
+     Le voci con provato (l'adulto ha detto di averle provate) vanno nell'accordion chiuso "Già provate". */
+  const newsOpen = new Set();   // accordion aperti, così restano aperti quando la pagina si ridisegna
   function newsSection() {
-    const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    const first = t => { const m = t.match(/^.+?[.!?](?=\s+[A-ZÀ-ÚÈ«"(])/); return m ? m[0] : t; };
+    // il testo lungo: se ha i punti "1) ... 2) ...", diventano un elenco numerato
+    const body = t => {
+      if (!t) return '';
+      const parts = t.split(/\s(?=\d+\)\s)/);
+      if (parts.length < 3) return `<p>${esc(t)}</p>`;
+      return `${parts[0].match(/^\d+\)/) ? '' : `<p>${esc(parts[0])}</p>`}<ol>${parts.filter(p => /^\d+\)/.test(p))
+        .map(p => `<li>${esc(p.replace(/^\d+\)\s*/, ''))}</li>`).join('')}</ol>`;
+    };
+    const det = (key, label, inner, cls = '') => `<details class="${cls}" data-acc="${esc(key)}"${newsOpen.has(key) ? ' open' : ''}><summary>${label}</summary>${inner}</details>`;
+    const item = (n, i) => {
+      const short = n.short || (n.text.length <= 240 ? n.text : first(n.text));
+      const rest = n.short ? n.text : n.text.slice(short.length).trim();
+      const hints = n.try ? [...new Set(n.try.map(t => t.hint).filter(Boolean))].join(' ') : '';
+      const tries = n.try ? `<div class="row">${n.try.map((t, j) => `<button data-try="${i}.${j}">Prova: ${esc(t.label)}</button>`).join('')}</div>
+        ${!hints ? '' : hints.length <= 200 || n.provato ? `<p class="muted hint">${esc(hints)}</p>` : det(n.date + ' ' + n.title + ' #come', 'Come provarle', `<p class="muted hint">${esc(hints)}</p>`)}` : '';
+      const key = n.date + ' ' + n.title;
+      if (n.provato) return `<div class="item"><p class="head"><b>${esc(n.title)}</b> <span class="muted">· ${esc(n.date)}, provata il ${esc(n.provato)}</span></p>
+        ${det(key, 'Cosa cambia e le prove', `<p>${esc(short)}</p>${body(rest)}${tries}`)}</div>`;
+      return `<div class="item"><p class="head"><b>${esc(n.title)}</b> <span class="muted">· ${esc(n.date)}</span></p>
+        <p>${esc(short)}</p>${tries}${rest ? det(key, 'Tutti i dettagli', body(rest)) : ''}</div>`;
+    };
+    const all = Novita.LIST.map((n, i) => ({ n, i }));
+    const todo = all.filter(x => !x.n.provato), done = all.filter(x => x.n.provato);
     return `<div class="news"><h2>Novità <span class="muted" style="font-size:15px;font-weight:400">(versione del ${Novita.VERSION})</span></h2>
-      <p class="muted" style="font-size:14px">I bottoni "Prova" accendono la modalità debug, se è spenta, e portano dritti alla novità. Il profilo vero del bambino non cambia.</p>
-      ${Novita.LIST.map((n, i) => `<div class="item"><p><b>${esc(n.date)}: ${esc(n.title)}.</b> ${esc(n.text)}</p>
-        ${n.try ? `<div class="row">${n.try.map((t, j) => `<button data-try="${i}.${j}">Prova: ${esc(t.label)}</button>`).join('')}</div>
-        ${n.try.filter(t => t.hint).length ? `<p class="muted" style="font-size:14px">${esc([...new Set(n.try.map(t => t.hint).filter(Boolean))].join(' '))}</p>` : ''}` : ''}</div>`).join('')}
+      <p class="muted" style="font-size:14px">${todo.length ? `<b>Da provare: ${todo.length}</b>, dalla più recente.` : 'Niente da provare: le novità sono tutte provate.'} I bottoni "Prova" accendono la modalità debug, se è spenta, e portano dritti alla novità. Il profilo vero del bambino non cambia.</p>
+      ${todo.map(x => item(x.n, x.i)).join('')}
+      ${done.length ? det('#provate', `Già provate (${done.length})`, done.map(x => item(x.n, x.i)).join(''), 'done') : ''}
     </div>`;
   }
 
@@ -492,6 +518,9 @@
     const tTwo = container.querySelector('.test-two');
     if (tTwo) tTwo.addEventListener('change', () => { Store.debugTwo(tTwo.checked); rerender(); });
     container.querySelector('.share').addEventListener('click', () => shareData());
+    container.querySelectorAll('.news details[data-acc]').forEach(d => d.addEventListener('toggle', () => {
+      if (d.open) newsOpen.add(d.dataset.acc); else newsOpen.delete(d.dataset.acc);
+    }));
     container.querySelectorAll('[data-try]').forEach(b => b.addEventListener('click', () => {
       const [i, j] = b.dataset.try.split('.').map(Number);
       runTry(Novita.LIST[i].try[j]);
