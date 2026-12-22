@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '22/12/2026, sera 3';
+  const VERSION = '22/12/2026, sera 4';
 
   /* le novità, dalla più recente. try: bottoni "Prova" che preparano il profilo di debug e portano alla scena.
      Ogni bottone deve portare a una scena che si vede subito, qualunque siano i dati del bambino.
@@ -12,6 +12,13 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '22/12, sera', title: 'Il drago: le vostre note a fine partita, frasi una per una',
+      text: 'A fine partita del drago, in basso a destra, compare "Per voi (tenete premuto)" con «Sbuffo per ridere?» e, dal livello 7, «Partita pesante?». Sono le note "Apposta?" e "Arrabbiato?" della tabella, con etichette scelte dallo psicologo perché non descrivono il bambino. Si cambiano tenendo premuto un secondo (sì, no, –): un tocco veloce non fa nulla. Compaiono a ogni fine partita, anche senza sbuffi, così non diventano un segnale d\'errore; nella nanna dopo la frase del sogno. Le frasi per voi del drago ora si accendono e spengono una per una, come quelle del vulcano. Controllati tutti i giochi: in nessuno si può finire in una situazione senza soluzione.',
+      try: [
+        { label: 'Drago: note a fine partita', game: 'drago', level: 1, set: { guidedLeft: 0 }, hint: 'Livello 1 per arrivare presto alla fine: dopo il solletico, in basso a destra, tenete premuto «Sbuffo per ridere?».' }
+      ]
+    },
     {
       date: '22/12, sera', title: 'Il vulcano: frasi per voi sullo schermo, una per una',
       text: 'Come nel drago, in basso compare ogni tanto una riga "Per voi:" con una frase da dire o una cosa da evitare. Scelte da neuropsicologo e psicologo. Solo fuori dalla partita: prima di premere play (sparisce al tocco), a fine partita (sparisce quando arrivano i bottoni "ancora" e "mappa") e nella nanna. Una per partita, ognuna solo le prime volte. Le frasi di partenza compaiono solo nella prima partita di vulcano del giorno, così nella seconda resta posto per la frase di fine: "Hai guardato il secchio prima di tirare: per questo è entrata" se ha previsto la lava, altrimenti "Facciamo aaah anche noi, come il vulcano". Nella sezione "Frasi per voi sullo schermo" c\'è un interruttore per ogni frase: all\'inizio sono accese solo due, "Questa è l\'ultima partita di oggi" e quella sul primo tiro dopo un cambio nel secchio; le altre si accendono lì, una per una. In debug, accanto a ogni frase, "Prova" la fa vedere da sola al suo momento, e "Esporta la configurazione" porta la vostra scelta nel profilo vero. Nell\'avviso giallo "Livello nuovo" dal 7: "Non promettete gli oggetti del vulcano". Nelle istruzioni del vulcano: dal 7 nessuna domanda sul secchio durante la partita, e "Io dico che arriva qui. E tu?" si gioca in cucina, con il miele.',
