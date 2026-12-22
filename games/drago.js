@@ -1701,12 +1701,13 @@
       if (!completed && m.awakes === 0 && m.guided === 0 && state.gems === 0) return;
       state.logged = true;
       const r = m.reactions;
-      const date = new Date().toISOString();
+      const date = new Date().toISOString(), tipsNo = Store.tipsOffOf(ID, TIPS);
       state.loggedDate = date;
       Store.logSession(ID, {
         date,
         ...(state.tips.length ? { tips: state.tips.slice() } : {}),
         ...(Store.tipsOn() ? {} : { tipsOff: true }),
+        ...(tipsNo.length ? { tipsNo } : {}),
         variant: VARIANT,
         level: state.level,
         completed,
