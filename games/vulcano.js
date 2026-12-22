@@ -833,13 +833,39 @@
     later(bubbling, 1300 + Math.random() * 600);
   }
 
+  /* Mai una situazione impossibile: uno stampo con una lava si propone solo se almeno una tacca della leva
+     (1-7) fa entrare la palla. Chi sceglie scarta le combinazioni senza tacca giusta e ripesca; se non resta
+     niente, c'è una riserva sicura. Con i posti di oggi la riserva non scatta mai: se scatta è un errore nei
+     numeri, e resta nei dati della partita (safeFallback). */
+  const solvable = (mold, lava) => validFor(mold, lava).length > 0;
+  const pickOr = (arr, dflt) => arr.length ? pick(arr) : dflt;
+  function ensureSolvable() {
+    if (solvable(state.mold, state.lava)) return true;
+    state.m.safeFallback = (state.m.safeFallback || 0) + 1;
+    // con la lava normale ogni stampo dentro le tacche 1-7 ha la sua tacca; se no, stampo stretto sulla 4
+    state.lava = 'n';
+    if (!solvable(state.mold, 'n')) { state.mold = [START_T, START_T]; state.moldPos = null; }
+    const moved = !sameMold(state.mold, state.prevMold), lavaNew = state.lava !== state.prevLava;
+    state.change = state.gemIdx === 0 ? null : moved && lavaNew ? 'both' : moved ? 'posto' : lavaNew ? 'lava' : null;
+    return false;
+  }
+
   /* dove va lo stampo e che lava c'è, per la gemma che comincia */
   function planGem() {
-    const lv = LEVELS[state.cfg] || LEVELS[1], i = state.gemIdx;
     state.prevLava = state.lava;
     state.prevMold = state.mold.slice();
     state.change = null;
     if (state.easyFinal) return;
+    chooseGem(LEVELS[state.cfg] || LEVELS[1], state.gemIdx);
+    ensureSolvable();
+  }
+  function chooseGem(lv, i) {
+    // lave nuove per uno stampo: diverse da quella di prima e con almeno una tacca giusta (in prova, quella chiesta)
+    const lavasFor = (mold) => {
+      const ok = ['n', 'd', 'f'].filter(l => l !== state.prevLava && solvable(mold, l));
+      const want = state.dbg.seq && state.dbg.seq[i - 1];
+      return want && ok.includes(want) ? [want] : ok;
+    };
     if (lv.mold) { state.mold = lv.mold.slice(); state.lava = 'n'; return; }
     if (lv.narrow) {
       // gemma 1: stampo stretto sulla 4 e lava normale, così dalla leva su 4 il primo tiro entra
@@ -854,27 +880,23 @@
         }
         kind = state.plan[i - 1] || 'lava';
       }
-      const newLava = () => {
-        const want = state.dbg.seq && state.dbg.seq[i - 1];
-        return want && want !== state.prevLava ? want : pick(['n', 'd', 'f'].filter(l => l !== state.prevLava));
-      };
       if (kind === 'both') {
-        // posto e lava insieme: mai una combinazione in cui la tacca giusta di prima resta giusta
-        const old = validFor(state.prevMold, state.prevLava);
-        let p, l;
-        for (let k = 0; k < 30; k++) {
-          p = pick(NARROW.filter(x => x !== state.moldPos)); l = newLava();
-          if (!validFor([p, p], l).some(t => old.includes(t))) break;
-        }
+        // posto e lava insieme, tra le combinazioni con una tacca giusta: mai una in cui la tacca giusta di prima resta giusta
+        const old = validFor(state.prevMold, state.prevLava), all = [];
+        NARROW.filter(x => x !== state.moldPos).forEach(p => lavasFor([p, p]).forEach(l => all.push([p, l])));
+        const fresh = all.filter(([p, l]) => !validFor([p, p], l).some(t => old.includes(t)));
+        const [p, l] = pickOr(fresh.length ? fresh : all, [state.moldPos, state.prevLava]);
         state.moldPos = p; state.mold = [p, p]; state.lava = l;
-      } else if (kind === 'posto') { const p = pick(NARROW.filter(x => x !== state.moldPos)); state.moldPos = p; state.mold = [p, p]; }
-      else state.lava = newLava();
+      } else if (kind === 'posto') {
+        const p = pickOr(NARROW.filter(x => x !== state.moldPos && solvable([x, x], state.lava)), state.moldPos);
+        state.moldPos = p; state.mold = [p, p];
+      } else state.lava = pickOr(lavasFor(state.mold), state.prevLava);
       state.change = kind;
       return;
     }
     if (lv.move) {
       // prima gemma sempre in A (con la leva su 4 è al peggio un quasi), poi mai lo stesso posto
-      const pos = i === 0 ? 'A' : pick(['A', 'B', 'C'].filter(p => p !== state.moldPos));
+      const pos = i === 0 ? 'A' : pickOr(['A', 'B', 'C'].filter(p => p !== state.moldPos && solvable(MOLDS[p], 'n')), 'B');
       state.moldPos = pos; state.mold = MOLDS[pos].slice(); state.lava = 'n';
       if (i > 0) state.change = 'posto';
       return;
@@ -883,15 +905,72 @@
     const breaks = (lava) => { const s = state.t + SHIFT[lava]; return s < state.mold[0] || s > state.mold[1]; };
     if (lv.lava === 'once') {
       if (i === 0) state.lava = 'n';
-      else if (i === 1) { const c = ['d', 'f'].filter(breaks); state.lava = pick(c.length ? c : ['d', 'f']); }
+      else if (i === 1) {
+        const ok = ['d', 'f'].filter(l => solvable(state.mold, l)), c = ok.filter(breaks);
+        state.lava = pickOr(c.length ? c : ok, 'n');
+      }
       // gemma 3: resta la lava della gemma 2
     } else {
       // livello 6: la gemma 1 sempre normale (una novità non arriva mai alla prima gemma);
       // poi diversa dalla precedente, a caso, senza garanzia
-      const want = state.dbg.seq && state.dbg.seq[i - 1];
-      state.lava = i === 0 ? 'n' : want && want !== state.prevLava ? want : pick(['n', 'd', 'f'].filter(l => l !== state.prevLava));
+      state.lava = i === 0 ? 'n' : pickOr(lavasFor(state.mold), state.prevLava);
     }
     if (i > 0 && state.lava !== state.prevLava) state.change = 'lava';
+  }
+
+  /* Prova automatica di "mai una situazione impossibile": passa tutte le combinazioni di ogni livello. Prima di
+     pubblicare: Games.get('vulcano')._checkLevels() deve dare ok: true. Controlla:
+     1) ogni stampo con ogni lava che il livello può proporre, e lo stampo di "un'ultima facile" per ogni tacca e
+        lava; bad = combinazioni senza tacca giusta (il gioco le scarterebbe, ma vanno tolte dai numeri);
+     2) la scelta vera (chooseGem e riserva) per ogni livello, gemma, posto e lava di prima, tacca della leva e
+        ordine delle gemme 2-3, ripetuta reps volte per le scelte a caso: impossible = proposte senza tacca
+        giusta, fallback = volte in cui è servita la riserva, stale = gemme doppie in cui la tacca di prima resta
+        giusta. Tutti e tre devono essere 0;
+     3) la riserva stessa: da una combinazione impossibile ne fa una possibile. */
+  function checkLevels(reps = 30) {
+    const LAVAS = ['n', 'd', 'f'];
+    const cands = (k) => {   // [stampo, lava] che il livello k può proporre
+      const lv = LEVELS[k];
+      if (lv.mix) return [].concat(...lv.mix.map(cands));
+      const ms = lv.mold ? [lv.mold] : lv.narrow ? NARROW.map(p => [p, p]) : lv.move ? Object.values(MOLDS) : [MOLDS.B];
+      const ls = lv.mold || (lv.move && !lv.narrow) ? ['n'] : LAVAS;
+      return [].concat(...ms.map(m => ls.map(l => [m, l])));
+    };
+    const saved = state, out = { ok: true, levels: {} };
+    try {
+      Object.keys(LEVELS).forEach(k => {
+        const all = cands(+k), r = { combos: all.length, bad: all.filter(([m, l]) => !solvable(m, l)).length, runs: 0, impossible: 0, fallback: 0, stale: 0 };
+        (LEVELS[k].mix || [+k]).forEach(cfg => {
+          const lv = LEVELS[cfg];
+          const prevs = lv.narrow ? NARROW.map(p => [p, [p, p]]) : lv.move ? Object.keys(MOLDS).map(p => [p, MOLDS[p]]) : [[null, lv.mold || MOLDS.B]];
+          const plans = lv.both ? [['both', 'lava'], ['both', 'posto'], ['lava', 'both'], ['posto', 'both']]
+            : lv.narrow && lv.move ? [['posto', 'lava'], ['lava', 'posto']] : [null];
+          for (let gi = 0; gi < GEMS_PER_GAME; gi++) prevs.forEach(([pos, mold]) => LAVAS.forEach(pl => {
+            for (let t = 1; t <= 7; t++) plans.forEach(plan => {
+              for (let n = 0; n < reps; n++) {
+                state = { cfg, gemIdx: gi, mold: mold.slice(), moldPos: pos, lava: pl, t, plan: plan && plan.slice(), dbg: {}, easyFinal: false, m: {} };
+                planGem();
+                r.runs++;
+                if (!solvable(state.mold, state.lava)) r.impossible++;
+                if (state.m.safeFallback) r.fallback++;
+                if (state.change === 'both' && validFor(state.mold, state.lava).some(x => validFor(mold, pl).includes(x))) r.stale++;
+              }
+            });
+          }));
+        });
+        out.levels[k] = r;
+        if (r.bad || r.impossible || r.fallback || r.stale) out.ok = false;
+      });
+      out.easy = { combos: 0, bad: 0 };
+      for (let t = 1; t <= 7; t++) LAVAS.forEach(l => { out.easy.combos++; if (!solvable(easyMold(t, l), l)) out.easy.bad++; });
+      // la riserva: stampo stretto sulla 1 con la fluida (nessuna tacca) e uno stampo fuori dalle tacche
+      out.guard = [[[1, 1], 'f'], [[8, 8], 'n']].every(([m, l]) => {
+        state = { gemIdx: 1, mold: m.slice(), prevMold: [4, 4], moldPos: m[0], lava: l, prevLava: 'n', m: {} };
+        return !ensureSolvable() && solvable(state.mold, state.lava) && state.m.safeFallback === 1;
+      });
+      if (out.easy.bad || !out.guard) out.ok = false;
+    } finally { state = saved; }
+    return out;
   }
 
   function newGem() {
@@ -1449,15 +1528,15 @@
     exitNow();
   }
   /* "un'ultima facile": lo stampo si allarga intorno alla leva, la zampa aiuta, e la partita finisce */
+  function easyMold(t, lava) { const a = clamp(t + SHIFT[lava] - 1, 1, 4); return [a, a + 3]; }
   function acceptEasy() {
     Sound.tap();
     els.askBox.classList.remove('show');
     state.m.exitAfterFail = true;
     state.m.easyAccepted = true;
     state.easyFinal = true;
-    const s = state.t + lavaShift();
-    const a = clamp(s - 1, 1, 4);
-    state.mold = [a, a + 3];
+    state.mold = easyMold(state.t, state.lava);
+    if (!solvable(state.mold, state.lava)) { state.m.safeFallback = (state.m.safeFallback || 0) + 1; state.mold = [1, 7]; }
     drawMold();
     els.traces.innerHTML = '';
     state.lit = [state.t]; litBands();
@@ -1623,6 +1702,7 @@
       halfPulls: m.halfPulls,
       avgPause: m.pauses.length ? Math.round(m.pauses.reduce((a, b) => a + b, 0) / m.pauses.length) : null,
       exitAfterFail: m.exitAfterFail, easyAccepted: m.easyAccepted,
+      ...(m.safeFallback ? { safeFallback: m.safeFallback } : {}),
       perGem: pg
     });
     adapt(completed);
@@ -1712,6 +1792,7 @@
     mount, unmount, parentsTable,
     _debug: () => state,   // solo per i test automatici
     _calc: { foresee, firstIn, canRise, validFor, atLevel },
+    _checkLevels: checkLevels,   // prova "mai una situazione impossibile": deve dare ok: true
     guide: [
       'Il cucciolo vuole riempire uno stampo di lava: la leva decide quanto lontano arriva la palla (più alta, più lontano), la maniglia la fa partire. Il risultato dipende solo dalla leva, mai da come si tira la maniglia.',
       'Un tiro che non riesce lascia un sasso sulla riva e la leva resta dov\'era, con il pomo che si illumina finché il bambino non la tocca: servono per capire cosa cambiare. La gemma è uguale dopo uno o quattro tiri, e il bambino non vede mai un conteggio.',
