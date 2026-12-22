@@ -17,7 +17,13 @@
    3  stampo più piccolo
    4  lo stampo cambia posto a ogni gemma
    5  la lava cambia una volta per partita (densa o fluida)
-   6  la lava cambia a ogni gemma
+   6  la lava cambia a ogni gemma (la prima gemma sempre normale)
+   7  stampo stretto, una tacca sola: ogni cambio di lava va previsto
+   8  lo stampo stretto cambia posto: a ogni gemma cambia una cosa sola, il posto o la lava
+   9  in una gemma per partita cambiano tutti e due, prima la lava e poi il posto
+   10 nessuna regola nuova: ogni partita pesca uno dei livelli 4-9
+   Dal 6 si sale più piano (almeno 2 giorni a ogni livello); al 7 e all'8 serve anche
+   prevedere la lava. Una novità non arriva mai alla prima gemma.
    ===================================================================== */
 (function () {
   const ID = 'vulcano', LAND = 'vulcano';
@@ -29,13 +35,19 @@
     3: { mold: [5, 6] },
     4: { move: true },
     5: { lava: 'once' },
-    6: { lava: 'each' }
+    6: { lava: 'each' },
+    7: { lava: 'each', narrow: true },
+    8: { narrow: true, move: true },
+    9: { narrow: true, move: true, both: true },
+    10: { mix: [4, 5, 6, 7, 8, 9] }
   };
+  const NARROW = [2, 4, 6];                            // dove può stare lo stampo stretto (tacca con lava normale)
   const MOLDS = { A: [2, 3], B: [4, 5], C: [6, 7] };
   const SHIFT = { n: 0, d: -1, f: 1 };                  // densa arriva una tacca meno lontano, fluida una in più
   const LAVA = { n: '#F28C28', d: '#B8441F', f: '#FFC94A' };
   const TIC = [0, 392, 440, 523, 587, 659, 784, 880];
   const START_T = 4;
+  const CAUSE_MS = 900, LAVA_WAIT = 2500, SLIDE_MS = 700; // lava nuova: causa, poi il cucciolo guarda (fino a 2,5 s); stampo che scivola
   const BALL_Y = 664, BALL_R = 26, BANK_Y = 622;
   const CUB_X = 770, NEST_X = 905, ROCK_Y = 470;
   const HELP = { x: 1040, y: 140 };
@@ -79,7 +91,11 @@
     ting() { Sound.tone('sine', 2093, 2093, 0.25, 0.06); },
     pof() { Sound.noise(0.12, 'lowpass', 900, 1, 0.18); },
     bubble() { const f = 80 + Math.random() * 40; Sound.tone('sine', f, f * 0.7, 0.22, 0.045); },
-    oh() { Sound.tone('sine', 420, 560, 0.25, 0.08); }
+    oh() { Sound.tone('sine', 420, 560, 0.25, 0.08); },
+    slide() { Sound.noise(0.6, 'lowpass', 500, 1, 0.12, 0.1, 250); },
+    // fucina: il "din" si distingue dal "ting" (2093 Hz) e dalla tacca 7 (880 Hz), più piano del "tlin"
+    din() { Sound.tone('triangle', 1245, 1245, 0.25, 0.05); Sound.tone('sine', 3110, 3110, 0.15, 0.02); Sound.noise(0.03, 'bandpass', 4000, 2, 0.04); },
+    bell() { Sound.tone('sine', 196, 196, 2.5, 0.06); Sound.tone('sine', 541, 541, 1.8, 0.03); Sound.tone('sine', 1058, 1058, 1.0, 0.015); }
   };
 
   /* ---------------- disegni ---------------- */
@@ -114,6 +130,39 @@
       <g class="wisp"><circle cx="0" cy="-16" r="7" fill="#BDB6CC"/><circle cx="4" cy="-28" r="5" fill="#BDB6CC"/></g>
     </g>`;
   }
+
+  /* la fucina di Efesto, sul fianco del vulcano: 7 nicchia con fuoco, incudine e maglio; 8 mantice; 9 campana */
+  function forgeSVG(maxLv) {
+    let s = '';
+    if (maxLv >= 9) s += `<rect x="80" y="597" width="48" height="7" rx="3" fill="#6B4A2E"/>
+      <g id="bell" transform="translate(104,604)"><rect x="-3" y="-1" width="6" height="6" fill="#7A5420"/>
+        <path d="M-14,34 Q-14,8 0,4 Q14,8 14,34 Z" fill="#B8863B" stroke="#7A5420" stroke-width="3" stroke-linejoin="round"/>
+        <ellipse cx="0" cy="34" rx="16" ry="4" fill="#9A6A2A"/><circle cx="0" cy="39" r="4" fill="#7A5420"/>
+        <path d="M-7,28 Q-7,14 -2,10" stroke="#E8C27A" stroke-width="3" fill="none" stroke-linecap="round"/></g>`;
+    if (maxLv >= 8) s += `<g>
+        <path d="M84,662 L120,680 L120,694 L84,712 Q76,687 84,662 Z" fill="#8A5A34" stroke="#5A3A20" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M92,670 L92,704 M101,675 L101,699 M110,679 L110,695" stroke="#6B4228" stroke-width="2.5"/>
+        <rect x="118" y="684" width="14" height="6" rx="2" fill="#5E5E6A"/>
+        <path d="M84,662 L74,654 M84,712 L74,720" stroke="#6B4A2E" stroke-width="5" stroke-linecap="round"/></g>`;
+    if (maxLv >= 7) s += `<path d="M130,712 V646 A60,56 0 0,1 250,646 V712 Z" fill="#3E2A22"/>
+      <path d="M172,676 C168,656 182,646 184,630 C192,646 206,652 204,676 Z" fill="#F28A3B"/>
+      <path d="M180,676 C178,664 186,658 188,648 C194,660 198,664 196,676 Z" fill="#FFE08A"/>
+      <path d="M140,681 Q148,676 156,676 H222 V688 H204 V700 H214 V714 H156 V700 H166 V688 H156 Q147,686 140,681 Z" fill="#5E5E6A" stroke="#3E3E48" stroke-width="3" stroke-linejoin="round"/>
+      <path d="M158,679 H219" stroke="#9A9AA6" stroke-width="2.5" stroke-linecap="round"/>
+      <g id="hammer" transform="translate(246,668) rotate(28)"><rect x="-50" y="-3" width="50" height="6" rx="3" fill="#7A5434"/>
+        <rect x="-62" y="-11" width="16" height="22" rx="3" fill="#5E5E6A" stroke="#3E3E48" stroke-width="2.5"/></g>
+      <circle cx="246" cy="668" r="5" fill="#3E3E48"/>`;
+    return s;
+  }
+  /* 10: il cagnolino d'oro, seduto dietro il nido */
+  const DOG = `<g id="dog" transform="translate(968,466)"><g id="dogIn" fill="#E8B83A" stroke="#9A6A14" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M14,6 C28,0 30,-12 22,-14" fill="none" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="6" cy="8" rx="15" ry="12"/><ellipse cx="13" cy="15" rx="8" ry="6"/>
+    <rect x="-8" y="4" width="6" height="16" rx="3"/><rect x="-1" y="6" width="6" height="14" rx="3"/>
+    <circle cx="-7" cy="-12" r="11"/><ellipse cx="-17" cy="-9" rx="7" ry="5"/>
+    <path d="M-3,-21 Q6,-22 4,-8 Q-2,-12 -3,-21 Z" fill="#C9962A"/>
+    <circle cx="-21" cy="-10" r="2" fill="#5A3A0A" stroke="none"/><circle cx="-10" cy="-14" r="2" fill="#5A3A0A" stroke="none"/>
+    <rect x="16" y="-6" width="3" height="7" fill="#9A6A14" stroke="none"/><circle cx="17.5" cy="-8" r="4" fill="none" stroke-width="2.5"/></g></g>`;
 
   function sceneSVG(torches) {
     let bands = '', notches = '', pebbles = '';
@@ -157,6 +206,9 @@
       <path class="vMouthSigh" d="M148,366 a12,10 0 1,0 24,0 a12,10 0 1,0 -24,0" fill="#4A3428"/>
     </g>
   </g>
+
+  <!-- la fucina di Efesto: compare con il livello più alto raggiunto, ferma, non si tocca -->
+  <g id="forge" pointer-events="none"></g>
 
   <!-- la leva: 7 tacche, la tacca decide quanto si alza la rampa -->
   <g id="leverZone">
@@ -208,6 +260,7 @@
   <!-- masso, nido e cucciolo -->
   <path d="M660,600 C650,520 700,470 760,466 C830,458 920,462 960,490 C990,520 990,580 980,600 Z" fill="#9C8F86"/>
   <path d="M700,480 q40,-12 80,-6" stroke="#B9AEA6" stroke-width="7" fill="none" stroke-linecap="round"/>
+  <g id="forgeDog" pointer-events="none"></g>
   <g id="nest" transform="translate(${NEST_X},${ROCK_Y}) scale(1.2)">
     <circle id="nestLight" cx="0" cy="-20" r="90" fill="url(#vGlow)" opacity="0"/>
     <ellipse cx="0" cy="0" rx="58" ry="16" fill="#8A6A44"/>
@@ -434,17 +487,34 @@
       moldG: q('#moldG'), traces: q('#traces'), steam: q('#steam'), ball: q('#ball'), fly: q('#fly'), sparks: q('#sparks'),
       cub: q('#cub'), cubFlip: q('#cubFlip'), carry: q('#carry'), nestGems: q('#nestGems'), nestLight: q('#nestLight'),
       dHead: q('#dHead'), paw: q('#paw'), pawHand: q('#pawHand'), pawArm: q('#pawArm'), gust: q('#gust'),
+      forge: q('#forge'), forgeDog: q('#forgeDog'),
       tiles: q('#tiles'), handHint: q('#handHint'), handHintInner: q('#handHintInner'), night: q('#night'), knobSparks: q('#knobSparks'),
       startBox: root.querySelector('.startBox'), askBox: root.querySelector('.askBox'),
       endBtns: root.querySelector('.endBtns'), bigWrap: root.querySelector('.bigWrap')
     };
     drawNest(0);
     const lastKind = Games.lastGame(LAND);
+    // la fucina: gli oggetti del livello più alto raggiunto ci sono già dall'inizio della partita, senza festa
+    const maxLv = Math.max(g.maxLevel || 0, typeof g.level === 'number' ? g.level : 0);
+    els.forge.innerHTML = forgeSVG(maxLv);
+    els.forgeDog.innerHTML = maxLv >= 10 ? DOG : '';
     // ultima partita di oggi: l'ultima torcia accesa pulsa per tutta la partita
     if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${ds.done}"]`); if (t) t.classList.add('last'); }
 
+    // livello: da quando c'è (per contare i giorni a un livello) e il più alto raggiunto (fucina)
+    if (g.levelAt !== g.level) {
+      const manual = g.levelAt !== undefined;   // cambiato a mano dall'area genitori
+      g.levelSince = manual ? Store.today() : (g.lastUp || Store.today());
+      if (manual) g.levelChange = { from: g.levelAt, to: g.level, day: Store.today(), how: 'adulto' };
+      g.levelAt = g.level;
+      Store.save();
+    }
+    if (typeof g.level === 'number' && g.level > (g.maxLevel || 0)) { g.maxLevel = g.level; Store.save(); }
+    // solo in debug, una volta: i bottoni "Prova" possono scegliere le lave delle gemme 2 e 3 o la gemma doppia alla 2
+    const dbg = Store.isTest() ? { seq: g.trySeq, both: g.tryBoth } : {};
+    if (g.trySeq || g.tryBoth) { delete g.trySeq; delete g.tryBoth; Store.save(); }
     state = {
-      mode: ds.asleep ? 'night' : 'ready', level: g.level, first: g.sessions.length === 0 && !Store.skipIntro(), lastKind,
+      mode: ds.asleep ? 'night' : 'ready', level: g.level, cfg: cfgFor(g), dbg, first: g.sessions.length === 0 && !Store.skipIntro(), lastKind,
       t: START_T, tVis: START_T, leverLocked: true, handleOff: 0, rechargeUntil: 0,
       gemIdx: 0, gems: 0, mold: [3, 6], lava: 'n', prevLava: 'n', moldPos: null,
       shape: 'dragon', shapeChosen: false,
@@ -479,6 +549,13 @@
     if (ds.asleep) showAsleep(ds.night);
   }
 
+  /* al livello 10 ogni partita pesca uno dei livelli 4-9, mai lo stesso della partita prima */
+  function cfgFor(g) {
+    const lv = LEVELS[g.level];
+    if (!lv || !lv.mix) return LEVELS[g.level] ? g.level : 1;
+    return pick(lv.mix.filter(n => n !== g.lastCfg));
+  }
+
   /* ---------------- disegno dinamico ---------------- */
   function setLever(tv, instant) {
     // tv può essere frazionario durante l'animazione
@@ -509,10 +586,10 @@
   }
   const lavaShift = () => SHIFT[state.lava];
   const validT = () => { const a = []; for (let t = 1; t <= 7; t++) { const s = t + lavaShift(); if (s >= state.mold[0] && s <= state.mold[1]) a.push(t); } return a; };
-  const moldLR = () => [stopX(state.mold[0]) - 31, stopX(state.mold[1]) + 31];
+  const moldLR = (m) => { m = m || state.mold; return [stopX(m[0]) - 31, stopX(m[1]) + 31]; };
 
-  function drawMold() {
-    const [L, R] = moldLR(), c = (L + R) / 2;
+  function drawMold(m) {
+    const [L, R] = moldLR(m), c = (L + R) / 2;
     els.moldG.innerHTML = `
       <rect class="moldBody" x="${L}" y="684" width="${R - L}" height="58" rx="14" fill="#3A2A26"/>
       <rect class="moldHalf near" x="${L}" y="684" width="${(R - L) / 2}" height="58" rx="14" fill="#F7C65A" opacity="0"/>
@@ -538,6 +615,81 @@
     els.twig.querySelector('.twigTip').setAttribute('fill', LAVA[state.lava]);
     ['#overflow', '#stream'].forEach(s => svg.querySelector(s).setAttribute('stroke', LAVA[state.lava]));
   }
+  /* lo stampo scivola dal posto vecchio al nuovo; alla fine si ridisegna nel posto nuovo */
+  function slideMold(from) {
+    const [L0, R0] = moldLR(from), [L1, R1] = moldLR(), dx = ((L1 + R1) - (L0 + R0)) / 2;
+    S.slide();
+    setPose('watch');   // il cucciolo segue lo stampo con lo sguardo
+    later(() => { if (state.mode === 'aim') setPose('idle'); }, SLIDE_MS + 100);
+    let lastDust = -1;
+    const c0 = (L0 + R0) / 2;
+    tween(SLIDE_MS, k => {
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      els.moldG.setAttribute('transform', `translate(${(dx * e).toFixed(1)},0)`);
+      // una scia di polvere nel canale
+      const step = Math.floor(k * 7);
+      if (step > lastDust && k < 0.95) {
+        lastDust = step;
+        const p = document.createElementNS(NS, 'circle');
+        p.setAttribute('cx', (c0 + dx * e - Math.sign(dx) * 20).toFixed(1)); p.setAttribute('cy', 690); p.setAttribute('r', 9);
+        p.setAttribute('fill', '#C9B8A8');
+        els.steam.appendChild(p);
+        try { p.animate([{ transform: 'translate(0,0) scale(.6)', opacity: 0.7 }, { transform: 'translate(0,-16px) scale(1.4)', opacity: 0 }], { duration: 500, fill: 'forwards' }); } catch (_) {}
+        later(() => p.remove(), 550);
+      }
+    }, () => { els.moldG.removeAttribute('transform'); drawMold(); });
+  }
+
+  /* perché la lava cambia: tutto arriva dal vulcano per la strada della lava, lungo lo scivolo e giù nel secchio
+     ("il vulcano è fatto così", nessuno ha colpa; il papà drago resta solo chi aiuta). Densa: 3 grumi scuri
+     ("blob"); fluida: 3 gocce gialle veloci ("plic"); normale: un fiotto di lava nuova ("glu"). A ogni arrivo la
+     lava del secchio cambia di un terzo; alla fine cambia tutto il resto. Poi il cucciolo, girato verso il
+     secchio, ci infila il rametto. La leva resta libera. */
+  const bucketTop = () => 694 - 80 * state.tVis;
+  function mixColor(a, b, k) {
+    const ch = (c, i) => parseInt(c.slice(1 + 2 * i, 3 + 2 * i), 16);
+    return '#' + [0, 1, 2].map(i => Math.round(ch(a, i) + (ch(b, i) - ch(a, i)) * k).toString(16).padStart(2, '0')).join('');
+  }
+  function lavaCause() {
+    const to = state.lava, from = state.prevLava, arrivals = [];
+    if (to === 'n') {
+      S.glu();
+      ['#overflow', '#stream'].forEach(s => { const e = svg.querySelector(s); e.setAttribute('stroke', LAVA.n); e.setAttribute('stroke-width', 18); });
+      later(() => ['#overflow', '#stream'].forEach(s => svg.querySelector(s).setAttribute('stroke-width', 10)), CAUSE_MS);
+      arrivals.push(300, 600, 900);
+    } else {
+      const dense = to === 'd', run = dense ? 350 : 260, fall = dense ? 220 : 180, gap = dense ? 160 : 120;
+      for (let i = 0; i < 3; i++) {
+        later(() => {
+          const c = document.createElementNS(NS, 'circle');
+          c.setAttribute('r', dense ? 8 : 5); c.setAttribute('fill', LAVA[to]);
+          c.setAttribute('stroke', dense ? '#7A2A14' : '#E0A42A'); c.setAttribute('stroke-width', dense ? 3 : 2);
+          els.fly.appendChild(c);
+          // lungo lo scivolo, poi giù nel secchio
+          tween(run, k => { c.setAttribute('cx', (206 + (BUCKET_X - 10 - 206) * k).toFixed(1)); c.setAttribute('cy', (114 - 4 * k).toFixed(1)); }, () => {
+            const y0 = 110;
+            tween(fall, k => { c.setAttribute('cx', (BUCKET_X - 10 + 10 * k).toFixed(1)); c.setAttribute('cy', (y0 + (bucketTop() - y0) * k * k).toFixed(1)); }, () => c.remove());
+          });
+        }, i * gap);
+        arrivals.push(i * gap + run + fall);
+      }
+    }
+    arrivals.forEach((t, i) => later(() => {
+      els.lavaTop.setAttribute('fill', mixColor(LAVA[from], LAVA[to], (i + 1) / 3));
+      if (to === 'd') S.blob(); else if (to === 'f') S.plic();
+    }, t));
+    later(() => setLavaLook(), CAUSE_MS);
+    // il cucciolo si gira verso il secchio e ci infila il rametto
+    later(() => {
+      els.cubFlip.setAttribute('transform', 'scale(-1,1)');
+      setPose('look');
+      els.twig.setAttribute('opacity', 1);
+      try { els.twig.animate([{ transform: 'translate(0,-30px)' }, { transform: 'translate(0,0)' }, { transform: 'translate(0,0)' }, { transform: 'translate(0,-30px)' }], { duration: 1400 }); } catch (_) {}
+      (to === 'd' ? S.blob : to === 'f' ? S.plic : S.glu)();
+      later(() => { els.twig.setAttribute('opacity', 0); els.cubFlip.removeAttribute('transform'); setPose('idle'); }, 1450);
+    }, CAUSE_MS + 100);
+  }
+
   function setPose(p) { els.cub.setAttribute('data-pose', p); }
   function placeCub(x) { els.cub.setAttribute('transform', `translate(${x},${ROCK_Y})`); }
   function sparks(x, y, n) {
@@ -592,14 +744,49 @@
 
   /* dove va lo stampo e che lava c'è, per la gemma che comincia */
   function planGem() {
-    const lv = LEVELS[state.level] || LEVELS[1], i = state.gemIdx;
+    const lv = LEVELS[state.cfg] || LEVELS[1], i = state.gemIdx;
     state.prevLava = state.lava;
+    state.prevMold = state.mold.slice();
+    state.change = null;
     if (state.easyFinal) return;
     if (lv.mold) { state.mold = lv.mold.slice(); state.lava = 'n'; return; }
+    if (lv.narrow) {
+      // gemma 1: stampo stretto sulla 4 e lava normale, così dalla leva su 4 il primo tiro entra
+      if (i === 0) { state.moldPos = 4; state.mold = [4, 4]; state.lava = 'n'; return; }
+      let kind = 'lava';
+      if (lv.move) {
+        // livello 8: nelle gemme 2 e 3 una volta cambia il posto e una volta la lava, in ordine a caso.
+        // Livello 9: una delle due (a caso) cambia tutti e due.
+        if (!state.plan) {
+          state.plan = Math.random() < 0.5 ? ['posto', 'lava'] : ['lava', 'posto'];
+          if (lv.both) state.plan[state.dbg.both ? 0 : Math.random() < 0.5 ? 0 : 1] = 'both';
+        }
+        kind = state.plan[i - 1] || 'lava';
+      }
+      const newLava = () => {
+        const want = state.dbg.seq && state.dbg.seq[i - 1];
+        return want && want !== state.prevLava ? want : pick(['n', 'd', 'f'].filter(l => l !== state.prevLava));
+      };
+      if (kind === 'both') {
+        // posto e lava insieme: mai una combinazione in cui la tacca giusta di prima resta giusta
+        const old = validFor(state.prevMold, state.prevLava);
+        let p, l;
+        for (let k = 0; k < 30; k++) {
+          p = pick(NARROW.filter(x => x !== state.moldPos)); l = newLava();
+          if (!validFor([p, p], l).some(t => old.includes(t))) break;
+        }
+        state.moldPos = p; state.mold = [p, p]; state.lava = l;
+      } else if (kind === 'posto') { const p = pick(NARROW.filter(x => x !== state.moldPos)); state.moldPos = p; state.mold = [p, p]; }
+      else state.lava = newLava();
+      state.change = kind;
+      return;
+    }
     if (lv.move) {
       // prima gemma sempre in A (con la leva su 4 è al peggio un quasi), poi mai lo stesso posto
       const pos = i === 0 ? 'A' : pick(['A', 'B', 'C'].filter(p => p !== state.moldPos));
-      state.moldPos = pos; state.mold = MOLDS[pos].slice(); state.lava = 'n'; return;
+      state.moldPos = pos; state.mold = MOLDS[pos].slice(); state.lava = 'n';
+      if (i > 0) state.change = 'posto';
+      return;
     }
     state.mold = MOLDS.B.slice();
     const breaks = (lava) => { const s = state.t + SHIFT[lava]; return s < state.mold[0] || s > state.mold[1]; };
@@ -608,9 +795,12 @@
       else if (i === 1) { const c = ['d', 'f'].filter(breaks); state.lava = pick(c.length ? c : ['d', 'f']); }
       // gemma 3: resta la lava della gemma 2
     } else {
-      // livello 6: diversa dalla precedente, a caso, senza garanzia
-      state.lava = pick(['n', 'd', 'f'].filter(l => l !== (i === 0 ? 'n' : state.prevLava)));
+      // livello 6: la gemma 1 sempre normale (una novità non arriva mai alla prima gemma);
+      // poi diversa dalla precedente, a caso, senza garanzia
+      const want = state.dbg.seq && state.dbg.seq[i - 1];
+      state.lava = i === 0 ? 'n' : want && want !== state.prevLava ? want : pick(['n', 'd', 'f'].filter(l => l !== state.prevLava));
     }
+    if (i > 0 && state.lava !== state.prevLava) state.change = 'lava';
   }
 
   function newGem() {
@@ -621,26 +811,26 @@
     state.shots = 0; state.fails = 0; state.lastShotT = null; state.lastOutcome = null;
     state.afterFail = false; state.firstMoveJudged = true; state.lit = []; litBands();
     state.lavaChanged = state.lava !== state.prevLava;
-    state.gemRec = { mold: state.mold.slice(), lava: state.lava, shots: [], shape: null };
+    const moved = state.gemIdx > 0 && (state.mold[0] !== state.prevMold[0] || state.mold[1] !== state.prevMold[1]);
+    // misure: tacca di partenza, se tocca la leva prima del primo tiro, quanto tempo passa
+    state.gemRec = { mold: state.mold.slice(), lava: state.lava, shots: [], shape: null, t0: state.t, chg: state.change };
+    state.gemStart = now(); state.touched = false;
     // prima partita in assoluto, prima gemma: niente scelta della forma
     const skipShape = state.first && state.gemIdx === 0;
     state.shape = skipShape ? 'dragon' : state.shape;
     state.shapeChosen = skipShape;
-    drawMold();
-    setLavaLook();
     state.leverLocked = false;
     let wait = 0;
-    if (state.lavaChanged && state.gemIdx > 0) {
-      // il cucciolo guarda il secchio: la lava è cambiata. La maniglia aspetta.
-      wait = 1500;
-      setPose('look');
-      els.twig.setAttribute('opacity', 1);
-      try { els.twig.animate([{ transform: 'translate(0,-30px)' }, { transform: 'translate(0,0)' }, { transform: 'translate(0,0)' }, { transform: 'translate(0,-30px)' }], { duration: 1400 }); } catch (_) {}
-      (state.lava === 'd' ? S.blob : state.lava === 'f' ? S.plic : S.glu)();
-      later(() => { els.twig.setAttribute('opacity', 0); setPose('idle'); }, 1450);
-    }
+    // la lava è cambiata: prima si vede perché (grumi, soffio caldo o lava nuova), poi il cucciolo guarda il secchio.
+    // La maniglia aspetta. Alla gemma 1 non succede mai.
+    if (state.lavaChanged && state.gemIdx > 0) { lavaCause(); wait = LAVA_WAIT; }
+    else setLavaLook();
+    // lo stampo cambia posto: scivola dal posto vecchio al nuovo, dopo il secchio
+    if (moved) { if (wait) wait += 300; const from = state.prevMold.slice(); drawMold(from); later(() => slideMold(from), wait); wait += SLIDE_MS; }
+    else drawMold();
     state.rechargeUntil = now() + wait;
-    if (!skipShape) showTiles();
+    state.readyAt = state.rechargeUntil; state.shapeAt = skipShape ? state.gemStart : 0;
+    if (!skipShape) { if (wait) later(showTiles, wait); else showTiles(); }
     later(updateHandle, wait + 20);
     // aiuti della prima partita: una mano mostra il gesto, una volta sola
     if (skipShape) state.gemRec.shape = 'dragon';
@@ -655,7 +845,7 @@
       <g>${shapeSVG(k, 34, '#C8693A', '#6B3A1E', 4)}</g></g>`).join('');
   }
   function chooseShape(kind) {
-    state.shape = kind; state.shapeChosen = true; state.gemRec.shape = kind;
+    state.shape = kind; state.shapeChosen = true; state.gemRec.shape = kind; state.shapeAt = now();
     els.tiles.innerHTML = '';
     S.pof();
     drawMold();
@@ -713,6 +903,7 @@
       try { svg.setPointerCapture(e.pointerId); } catch (_) {}
       if (!state.firstTouchAt && state.traceAt) state.firstTouchAt = now();
       if (state.leverCall) { state.wasLocked = true; callLever(false); }
+      state.touched = true;
       leverTo(tFromY(p.y), true);
       return;
     }
@@ -786,7 +977,7 @@
     const v = validT();
     if (state.shots === 0) {
       state.m.helpAsked++;
-      state.gemRec.helpBefore = true;
+      state.gemRec.helpBefore = true; state.gemRec.help = 'before';
       if (v.length >= 3) state.lit = v.slice();
       else {
         const lo = clamp(v[0] - (v[0] > 1 ? 1 : 0), 1, 5);
@@ -795,7 +986,7 @@
       }
     } else {
       state.m.helpAsked++;
-      state.gemRec.helpAfter = true;
+      state.gemRec.helpAfter = true; if (!state.gemRec.help) state.gemRec.help = 'after';
       const ref = state.lastShotT;
       state.lit = [v.slice().sort((a, b) => Math.abs(a - ref) - Math.abs(b - ref))[0]];
     }
@@ -839,6 +1030,11 @@
       m.adj[kind]++;
     }
     if (state.shots === 0 && state.lavaChanged && state.gemIdx > 0) { m.lavaFirstTotal++; if (out === 'in') m.lavaFirstOk++; }
+    if (state.shots === 0) {
+      // secondi dallo sblocco della maniglia (fine delle attese e forma scelta) al primo tiro
+      state.gemRec.touch = state.touched;
+      state.gemRec.ms = Math.max(0, Math.round(now() - Math.max(state.readyAt || 0, state.shapeAt || 0)));
+    }
     state.shots++;
     state.gemRec.shots.push([t, out]);
     state.lit = []; litBands();
@@ -1019,6 +1215,7 @@
     state.lit = []; litBands();
     later(() => {
       S.crac();
+      if (svg.querySelector('#hammer')) later(forgeDin, 150);
       els.ball.setAttribute('opacity', 0);
       els.gate.setAttribute('opacity', 1);
       els.moldG.classList.remove('shine');
@@ -1043,12 +1240,34 @@
     }, 900);
   }
 
+  /* il maglio della fucina batte una volta sull'incudine: "din" e tre scintille */
+  function forgeDin() {
+    const h = svg.querySelector('#hammer');
+    if (!h) return;
+    const at = (a) => h.setAttribute('transform', `translate(246,668) rotate(${a.toFixed(1)})`);
+    tween(140, k => at(28 - 34 * k), () => { S.din(); sparks(190, 676, 3); tween(360, k => at(-6 + 34 * k)); });
+  }
+  /* la campana suona una volta, a sospiro finito */
+  function ringBell() {
+    const b = svg.querySelector('#bell');
+    if (!b) return;
+    S.bell();
+    tween(1600, k => b.setAttribute('transform', `translate(104,604) rotate(${(10 * (1 - k) * Math.sin(k * Math.PI * 6)).toFixed(1)})`));
+  }
+  /* il cagnolino d'oro fa due saltelli quando la gemma entra nel nido */
+  function dogHop() {
+    const d = svg.querySelector('#dogIn');
+    if (!d) return;
+    tween(600, k => d.setAttribute('transform', `translate(0,${(-14 * Math.abs(Math.sin(k * Math.PI * 2))).toFixed(1)})`), () => d.removeAttribute('transform'));
+  }
+
   function toNest() {
     setPose('walk'); Sound.wheee();
     const x0 = CUB_X, x1 = NEST_X - 70;
     tween(1500, k => placeCub(x0 + (x1 - x0) * k), () => {
       els.carry.setAttribute('opacity', 0);
       drawNest(state.gems);
+      dogHop();
       Sound.melody(state.gems === 1 ? 3 : state.gems === 2 ? 5 : 8);
       sparks(NEST_X, ROCK_Y - 30);
       setPose('joy');
@@ -1081,6 +1300,8 @@
       root.classList.add('calm');
       later(() => { root.classList.add('sigh'); S.sigh(); }, 1200);
       later(() => root.classList.remove('sigh'), 2600);
+      const bell = !!svg.querySelector('#bell');
+      if (bell) later(ringBell, 2600);
       later(() => {
         if (ds.limit > 0) {
           const tq = svg.querySelector(`.torch[data-i="${ds.done - 1}"]`);
@@ -1091,7 +1312,7 @@
           else if (ds.asleep) { setPose('sleepy'); els.bigWrap.classList.add('show'); }
           else els.endBtns.classList.add('show');
         }, 1400);
-      }, 2800);
+      }, bell ? 3600 : 2800);
     }, 1900);
   }
 
@@ -1164,22 +1385,110 @@
     const total = pg.reduce((a, g) => a + (g.paw ? Math.max(4, g.shots.length) : g.shots.length), 0);
     return total / pg.length;
   }
-  /* Sale dopo 2 partite di fila con media di al massimo 2 tiri per gemma e nessuna
-     uscita dopo un tentativo non riuscito (al massimo una volta al giorno); scende se
-     la media supera 3 o se è uscito subito dopo un tentativo non riuscito. */
+  /* giorno di una partita: quello dell'iPad (le partite vecchie hanno solo l'ora) */
+  function sday(s) {
+    if (s.day) return s.day;
+    const d = new Date(s.date);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  const daysFrom = (a, b) => Math.round((new Date(b) - new Date(a)) / 86400000);
+  /* tacche giuste per uno stampo e una lava */
+  function validFor(mold, lava) {
+    const a = [];
+    for (let t = 1; t <= 7; t++) { const s = t + SHIFT[lava]; if (s >= mold[0] && s <= mold[1]) a.push(t); }
+    return a;
+  }
+  const sameMold = (a, b) => a[0] === b[0] && a[1] === b[1];
+  /* "Prevede la lava": gemme in cui la lava è cambiata e la tacca dell'ultimo tiro della gemma prima non va
+     più bene. Previsto = il primo tiro parte da una tacca spostata dalla parte giusta; si conta anche la parte
+     sbagliata. Fuori dal conto: la gemma dopo una presa con la zampa (la tacca rimasta era già sbagliata), quelle
+     con l'aiuto chiesto prima del tiro (accende le tacche giuste), quelle in cui cambia anche il posto (basta
+     seguire lo stampo). Vale anche per le partite vecchie, ricostruendo dalla sequenza. */
+  function foresee(perGem) {
+    const r = { n: 0, ok: 0, wrong: 0, ms: [] };
+    for (let i = 1; i < (perGem || []).length; i++) {
+      const a = perGem[i], b = perGem[i - 1];
+      if (!a.shots || !a.shots.length || !b.shots || !b.shots.length) continue;
+      if (a.lava === b.lava || b.paw || a.help === 'before' || !sameMold(a.mold, b.mold)) continue;
+      const t0 = b.shots[b.shots.length - 1][0], v = validFor(a.mold, a.lava);
+      if (!v.length || v.includes(t0)) continue;
+      r.n++;
+      const d = (a.shots[0][0] - t0) * (v[0] > t0 ? 1 : -1);
+      if (d > 0) r.ok++; else if (d < 0) r.wrong++;
+      if (typeof a.ms === 'number') r.ms.push(a.ms);
+    }
+    return r;
+  }
+  /* primo tiro dentro alle gemme in cui è cambiato qualcosa (dall'8); okLava: tra queste, con la lava cambiata */
+  function firstIn(perGem) {
+    const r = { n: 0, ok: 0, okLava: 0 };
+    for (let i = 1; i < (perGem || []).length; i++) {
+      const a = perGem[i], b = perGem[i - 1];
+      if (!a.shots || !a.shots.length || (a.lava === b.lava && sameMold(a.mold, b.mold))) continue;
+      r.n++;
+      if (a.shots[0][1] === 'in') { r.ok++; if (a.lava !== b.lava) r.okLava++; }
+    }
+    return r;
+  }
+  /* partite al livello di adesso, da quando c'è */
+  function atLevel(g) {
+    const since = g.levelSince || '';
+    return g.sessions.filter(s => !s.ignored && s.level === g.level && sday(s) >= since);
+  }
+  function setLevel(g, to, how) {
+    const today = Store.today();
+    g.levelChange = { from: g.level, to, day: today, how, at: new Date().toISOString() };
+    g.level = to; g.levelAt = to; g.levelSince = today; g.streak = 0;
+    if (how === 'su') g.lastUp = today; else g.lastDown = today;
+    if (to > (g.maxLevel || 0)) g.maxLevel = to;
+  }
+  /* Dal 6 si sale solo se: ha giocato al livello in almeno 2 giorni diversi (non serve se torna a un livello già
+     superato); le ultime 2 partite al livello sono finite, con al massimo 2 tiri per gemma e senza uscite dopo un
+     tiro non riuscito; al 7 prevede la lava in almeno metà dei cambi (almeno 4, contando all'indietro) e dalla
+     parte sbagliata al massimo uno ogni 4; all'8 il primo tiro entra in almeno metà delle gemme 2 e 3 delle
+     ultime 2 partite, e almeno una di queste aveva la lava cambiata. Al massimo un livello al giorno. Al 10 si resta. */
+  function canRise(g) {
+    const lv = g.level;
+    if (!LEVELS[lv + 1] || g.lastUp === Store.today()) return false;
+    const mine = atLevel(g), last2 = mine.slice(-2);
+    if (last2.length < 2 || !last2.every(s => s.completed && !s.exitAfterFail && typeof s.triesPerGem === 'number' && s.triesPerGem <= 2)) return false;
+    if (lv >= (g.maxLevel || 0) && new Set(mine.map(sday)).size < 2) return false;
+    if (lv === 7) {
+      let n = 0, ok = 0, wrong = 0;
+      for (let i = mine.length - 1; i >= 0 && n < 4; i--) { const f = foresee(mine[i].perGem); n += f.n; ok += f.ok; wrong += f.wrong; }
+      if (n < 4 || ok * 2 < n || wrong * 4 > n) return false;
+    }
+    if (lv === 8) {
+      let n = 0, ok = 0, okLava = 0;
+      last2.forEach(s => { const f = firstIn(s.perGem); n += f.n; ok += f.ok; okLava += f.okLava; });
+      if (!n || ok * 2 < n || !okLava) return false;
+    }
+    return true;
+  }
+  /* Fino al 5: sale dopo 2 partite di fila con al massimo 2 tiri per gemma e nessuna uscita dopo un tiro non
+     riuscito (al massimo una volta al giorno). Dal 6: vedi canRise.
+     Scende fino al 6: se la media supera 3 tiri per gemma o se è uscito subito dopo un tiro non riuscito.
+     Dal 7: dopo un'uscita dopo un tiro non riuscito, o dopo 2 partite di fila sopra 3 tiri per gemma; mai perché
+     non prevede; al massimo una volta al giorno. Sempre in silenzio, dalla partita dopo. */
   function adapt(completed) {
     const g = store();
-    if (!g.auto) return;
-    const tries = triesPerGem();
-    if (state.m.exitAfterFail || (tries !== null && tries > 3)) {
-      if (g.level > 1) g.level--;
-      g.streak = 0;
-    } else if (completed && tries !== null && tries <= 2) {
-      g.streak = (g.streak || 0) + 1;
-      if (g.streak >= 2 && g.level < Object.keys(LEVELS).length && g.lastUp !== Store.today()) {
-        g.level++; g.streak = 0; g.lastUp = Store.today();
+    if (!g.auto || g.level !== state.level) return;
+    const tries = triesPerGem(), lv = g.level, hard = (s) => typeof s.triesPerGem === 'number' && s.triesPerGem > 3;
+    if (lv <= 6) {
+      if (state.m.exitAfterFail || (tries !== null && tries > 3)) {
+        if (lv > 1) setLevel(g, lv - 1, 'giù'); else g.streak = 0;
+        Store.save(); return;
       }
-    } else g.streak = 0;
+    } else if (g.lastDown !== Store.today()) {
+      const mine = atLevel(g), n = mine.length;
+      if (state.m.exitAfterFail || (n >= 2 && hard(mine[n - 1]) && hard(mine[n - 2]))) { setLevel(g, lv - 1, 'giù'); Store.save(); return; }
+    }
+    if (lv <= 5) {
+      if (completed && tries !== null && tries <= 2) {
+        g.streak = (g.streak || 0) + 1;
+        if (g.streak >= 2 && g.lastUp !== Store.today()) setLevel(g, lv + 1, 'su');
+      } else g.streak = 0;
+    } else if (completed && canRise(g)) setLevel(g, lv + 1, 'su');
     Store.save();
   }
 
@@ -1192,9 +1501,15 @@
     const perGem = m.perGem.slice();
     if (!completed && state.gemRec && state.gemRec.shots.length && !perGem.includes(state.gemRec)) perGem.push(Object.assign({ unfinished: true }, state.gemRec));
     const shotsTotal = perGem.reduce((a, gg) => a + gg.shots.length, 0);
+    const pg = perGem.map(gg => ({ mold: gg.mold, lava: gg.lava, shape: gg.shape, shots: gg.shots, paw: !!gg.paw, unfinished: !!gg.unfinished,
+      t0: gg.t0, touch: !!gg.touch, ms: gg.ms, chg: gg.chg || null, help: gg.help || null }));
+    const fs = foresee(pg), fi = firstIn(pg);
+    if (state.cfg !== state.level) store().lastCfg = state.cfg;
     Store.logSession(ID, {
       date: new Date().toISOString(),
+      day: Store.today(),
       level: state.level,
+      cfg: state.cfg,
       completed,
       gems: state.gems,
       seconds: Math.round((Date.now() - state.startedAt) / 1000),
@@ -1203,10 +1518,11 @@
       adjRight: m.adjRight, adjAfterFail: m.adjAfterFail, adj: m.adj, repeats: m.repeats,
       helpAsked: m.helpAsked, helpAuto: m.helpAuto, pawGems: m.pawGems,
       lavaFirstOk: m.lavaFirstOk, lavaFirstTotal: m.lavaFirstTotal,
+      foreseeN: fs.n, foreseeOk: fs.ok, foreseeWrong: fs.wrong, firstInN: fi.n, firstInOk: fi.ok,
       halfPulls: m.halfPulls,
       avgPause: m.pauses.length ? Math.round(m.pauses.reduce((a, b) => a + b, 0) / m.pauses.length) : null,
       exitAfterFail: m.exitAfterFail, easyAccepted: m.easyAccepted,
-      perGem: perGem.map(gg => ({ mold: gg.mold, lava: gg.lava, shape: gg.shape, shots: gg.shots, paw: !!gg.paw, unfinished: !!gg.unfinished }))
+      perGem: pg
     });
     adapt(completed);
   }
@@ -1219,29 +1535,72 @@
     root = svg = els = state = null;
   }
 
+  /* avvisi per l'adulto in cima alla sezione del vulcano */
+  const EXPECT = {
+    6: 'La lava cambia a ogni gemma, mai alla prima.',
+    7: 'Lo stampo è stretto: quando la lava cambia, il primo tiro spesso non entra.',
+    8: 'Lo stampo stretto cambia posto oppure cambia la lava: una cosa sola per gemma.',
+    9: 'Una volta per partita cambiano lava e posto insieme: prima il secchio, poi lo stampo.',
+    10: 'Ogni partita è una delle situazioni già viste.'
+  };
+  function notices(fmtDay) {
+    const g = store(), all = g.sessions.filter(s => !s.ignored), today = Store.today(), out = [];
+    const last = all[all.length - 1], ch = g.levelChange;
+    if (ch && ch.how === 'su' && ch.to === g.level && !all.some(s => s.level === g.level && (ch.at ? s.date > ch.at : sday(s) >= ch.day)))
+      out.push(`<b>Livello nuovo (${g.level}): alla prossima partita state vicini.</b> ${EXPECT[g.level] || ''} Non ditegli che è nuovo.`);
+    if (ch && ch.how === 'giù' && ch.to === g.level && daysFrom(ch.day, today) <= 1)
+      out.push(`Il livello è sceso da ${ch.from} a ${ch.to} il ${fmtDay(ch.day)}. È normale: non ditelo a lui.`);
+    if (g.auto && (g.level === 7 || g.level === 8)) {
+      const days = new Set(atLevel(g).map(sday)).size;
+      if (days >= 4) out.push(`Da ${days} giorni di gioco al livello ${g.level}, e non sale da solo. Va bene così. Se lo vedete annoiato o sbaglia apposta, potete portarlo al livello ${g.level + 1} qui sotto (mai davanti a lui), fare una sola partita al giorno, oppure provare fuori dallo schermo il gioco del miele e dell'acqua.`);
+    }
+    const last3 = all.slice(-3);
+    if (last3.filter(s => s.blame === 'si').length >= 2) out.push('"Colpa al gioco" in 2 delle ultime 3 partite: valutate di scendere di un livello, in silenzio.');
+    if (last && last.adjAfterFail >= 2 && typeof last.avgPause === 'number' && last.avgPause < 2000)
+      out.push('Nell\'ultima partita, dopo un tiro non riuscito, ha tirato di nuovo dopo meno di 2 secondi: può essere fretta o noia.');
+    const last2 = all.slice(-2);
+    if (last2.length === 2 && last2.every(s => s.completed && s.seconds < 45))
+      out.push('Le ultime 2 partite sono durate meno di 45 secondi. Se lo vedete annoiato, fate una sola partita al giorno.');
+    const firstOk = all.find(s => foresee(s.perGem).ok > 0);
+    if (firstOk && daysFrom(sday(firstOk), today) <= 1)
+      out.push(`Il ${fmtDay(sday(firstOk))}, per la prima volta, ha spostato la leva prima del tiro dopo un cambio di lava.`);
+    if (!out.length) return '';
+    return `<div style="background:#FFF4C2;border-radius:12px;padding:10px 16px;margin:12px 0">${out.map(x => `<p style="margin:6px 0">${x}</p>`).join('')}</div>`;
+  }
+
   /* tabella per l'area genitori */
   function parentsTable(sessions, fmtDate) {
-    const lavaLabel = (s) => (s.lavaFirstTotal ? `${s.lavaFirstOk}/${s.lavaFirstTotal}` : '-');
+    const fmtDay = (d) => { const p = String(d).split('-'); return p.length === 3 ? `${+p[2]}/${+p[1]}` : d; };
+    const blameCol = sessions.some(s => s.level >= 6);
+    const foreLabel = (s) => {
+      const f = foresee(s.perGem);
+      if (!f.n) return '-';
+      const sec = f.ms.length ? `<br><span class="muted">${Math.round(f.ms.reduce((a, b) => a + b, 0) / f.ms.length / 100) / 10} s</span>` : '';
+      return `${f.ok} su ${f.n}${f.wrong ? ` (${f.wrong} dalla parte sbagliata)` : ''}${sec}`;
+    };
     const rows = sessions.map(s => `<tr>
-      <td>${fmtDate(s.date)}</td><td>${s.level}</td>
+      <td>${fmtDate(s.date)}</td><td>${s.cfg && s.cfg !== s.level ? `${s.level} (come ${s.cfg})` : s.level}</td>
       <td>${s.gems}${s.completed ? '' : ' (uscito)'}${s.easyAccepted ? ' (ultima facile)' : ''}</td>
       <td>${s.triesPerGem === null || s.triesPerGem === undefined ? '-' : (Math.round(s.triesPerGem * 10) / 10)}</td>
       <td>${s.adjAfterFail ? `${s.adjRight}/${s.adjAfterFail}` : '-'}</td>
       <td>${s.repeats || 0}</td>
       <td>${s.helpAsked || 0} / ${s.helpAuto || 0}</td>
-      <td>${lavaLabel(s)}</td>
+      <td>${foreLabel(s)}</td>
       <td>${s.exitAfterFail ? 'sì' : '-'}</td>
+      ${blameCol ? `<td>${s.level >= 6 ? `<button class="purpose hold" data-note="blame" data-game="${ID}" data-date="${s.date}">${s.blame === 'si' ? 'sì' : s.blame === 'no' ? 'no' : '–'}</button>` : ''}</td>` : ''}
       <td>${Math.round(s.seconds / 60 * 10) / 10} min</td></tr>`).join('');
-    return `<div style="overflow-x:auto"><table>
-      <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Tiri per gemma</th><th>Leva dalla parte giusta</th><th>Stessa tacca</th><th>Aiuti chiesti / arrivati da soli</th><th>Cambio di lava: primo tiro dentro</th><th>Uscito dopo un tiro non riuscito</th><th>Durata</th></tr></thead>
+    return `${notices(fmtDay)}<div style="overflow-x:auto"><table>
+      <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Tiri per gemma</th><th>Leva dalla parte giusta</th><th>Stessa tacca</th><th>Aiuti chiesti / arrivati da soli</th><th>Prevede la lava</th><th>Uscito dopo un tiro non riuscito</th>${blameCol ? '<th>Colpa al gioco?</th>' : ''}<th>Durata</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
       <p class="muted" style="margin-top:12px;font-size:14px">
+      <b>Livello</b>: al 10 ogni partita è una delle situazioni dei livelli 4-9, scritta tra parentesi.
       <b>Tiri per gemma</b>: una gemma presa con la zampa del drago conta 4. La gemma è uguale dopo 1 o 4 tiri.
-      <b>Leva dalla parte giusta</b>: dopo un tiro non riuscito, volte in cui al tiro successivo la leva era stata spostata nella direzione giusta (più su dopo un tiro corto, più giù dopo uno lungo), su tutte le volte. È la misura principale: conta come cambia nel tempo.
+      <b>Leva dalla parte giusta</b>: dopo un tiro non riuscito, volte in cui al tiro successivo la leva era stata spostata nella direzione giusta (più su dopo un tiro corto, più giù dopo uno lungo), su tutte le volte. Conta come cambia nel tempo.
       <b>Stessa tacca</b>: ha ritirato dalla stessa tacca dopo un tiro non riuscito.
       <b>Aiuti</b>: chiesti toccando la testa del drago / arrivati da soli dopo 3 tiri non riusciti. Chiedere aiuto è una scelta, non un errore; se lo chiede sempre prima di provare, è un'informazione per voi.
-      <b>Cambio di lava</b> (livelli 4-5): quando la lava cambia, volte in cui il primo tiro è entrato.
-      <b>Uscito dopo un tiro non riuscito</b>: il segnale da guardare di più.</p>`;
+      <b>Prevede la lava</b> (dal livello 5): quando la lava cambia e la tacca di prima non va più bene, volte in cui ha spostato la leva dalla parte giusta prima del primo tiro, cioè guardando il secchio invece di aspettare l'esito; tra parentesi le volte dalla parte sbagliata; sotto, i secondi tra lo sblocco della maniglia e il primo tiro. Non contano la gemma dopo una presa con la zampa, quelle con l'aiuto chiesto prima del tiro e quelle in cui cambia anche il posto. È la misura principale dal livello 6: ci si aspetta circa una volta su due, non sempre. Aspettare l'esito non è un errore.
+      <b>Uscito dopo un tiro non riuscito</b>: il segnale da guardare di più.${blameCol ? `
+      <b>Colpa al gioco?</b> (dal livello 6): tenete premuto il bottone un secondo (sì, no, non so) se ha detto "imbroglia", "non è giusto", o ha dato la colpa al gioco o a voi. Resta nei dati che mandate.` : ''}</p>`;
   }
 
   Games.register({
@@ -1251,16 +1610,21 @@
     levels: LEVELS,
     mount, unmount, parentsTable,
     _debug: () => state,   // solo per i test automatici
+    _calc: { foresee, firstIn, canRise, validFor, atLevel },
     guide: [
       'Il cucciolo vuole riempire uno stampo di lava: la leva decide quanto lontano arriva la palla (più alta, più lontano), la maniglia la fa partire. Il risultato dipende solo dalla leva, mai da come si tira la maniglia.',
       'Un tiro che non riesce lascia un sasso sulla riva e la leva resta dov\'era, con il pomo che si illumina finché il bambino non la tocca: servono per capire cosa cambiare. La gemma è uguale dopo uno o quattro tiri, e il bambino non vede mai un conteggio.',
       'Dopo tre tiri non riusciti il drago grande aiuta e il quarto riesce. Toccando la testa del drago si chiede un aiuto: illumina la leva, non tira mai al posto suo. Chiamarlo è una scelta.',
       'Leva e maniglia le usa il bambino. L\'adulto sta accanto, guarda con lui e non tocca la leva.',
-      'Quando non riesce, non dite "hai sbagliato" e non date la soluzione: dite "È arrivata quasi lì. Cosa cambiamo?". Altre frasi: "Hai provato un altro modo, ed è servito." "Sì, è difficile. Il vulcano è fatto così. Ancora una o aiuto?"',
-      'Da evitare: "sei un campione", "dai, è facile!", dire la tacca giusta. Se dà la colpa al gioco o a voi, non dategli ragione e non discutete.',
+      'Quando non riesce, non dite "hai sbagliato" e non date la soluzione: dite "È arrivata quasi lì. Cosa cambiamo?". Altre frasi: "Hai provato un altro modo, ed è servito." "Sì, è difficile. Il vulcano è fatto così. Ancora una o aiuto?" "Hai spostato dalla parte giusta. Dov\'è arrivata adesso?"',
+      'Quando la lava cambia (dal livello 5): nelle prime partite di un livello nuovo "Cosa è cambiato questa volta?" oppure "Com\'è la lava? Allora…", senza dire la risposta; poi lasciate fare a lui, ripeterlo a ogni tiro diventa un controllo. Se ha spostato la leva prima del tiro ed è entrata: "Hai guardato il secchio prima di tirare: per questo è entrata" (si loda il modo, non lui). "La lava è cambiata, la macchina va regolata. Cosa cambiamo?" Se dice "imbroglia": "Fa arrabbiare quando cambia. Guardiamo il secchio insieme." Ogni tanto potete fare voi una previsione: "Io dico che arriva qui. E tu?", e se sbagliate: "Ho sbagliato io. Cosa cambio?"',
+      'Da evitare: "sei un campione", "sei bravissimo!", "dai, è facile!", "ormai per te è facile", "te l\'avevo detto", "guarda il colore, alzala!", dire la tacca giusta, contare i tiri ad alta voce, i confronti con altri bambini. Se dà la colpa al gioco o a voi, non dategli ragione ("il gioco ha imbrogliato") e non dategli torto ("no, hai sbagliato tu"): non discutete.',
       'Il numero di partite lo decidete voi prima di cominciare, non quando lui vuole smettere. Se esce subito dopo un tiro non riuscito, il gioco offre una volta "un\'ultima facile"; se rifiuta, si esce senza commenti.',
-      'Il gioco serve davvero se "Quasi! Cosa cambio?" si dice anche fuori dallo schermo (canestro, costruzioni, vestirsi), mai dopo un rimprovero. Altri bambini giocano solo se li invita lui: fanno il tifo, mai a turni sulla leva.',
-      'Livelli: 1 stampo grande; 2 stampo grande ma più lontano, si impara in che verso spostare la leva; 3 stampo piccolo; 4 lo stampo cambia posto; 5 la lava cambia una volta (densa, rosso scuro, va meno lontano; fluida, gialla, va più lontano); 6 la lava cambia a ogni gemma. Sale dopo due partite di fila con al massimo 2 tiri per gemma, al massimo una volta al giorno; scende se servono più di 3 tiri per gemma o se esce dopo un tiro non riuscito.'
+      'Il gioco serve davvero se "Quasi! Cosa cambio?" e "Com\'è…? Allora…" si dicono anche fuori dallo schermo, mai dopo un rimprovero: canestro, costruzioni, vestirsi ("Com\'è fuori? Allora cosa mettiamo?"). In cucina: miele e acqua su un vassoio inclinato, oppure miele freddo e miele tiepido: quale arriva più lontano? È la stessa causa della lava. Altri bambini giocano solo se li invita lui: fanno il tifo, mai a turni sulla leva. Un ruolo per chi guarda: fare la voce di quello che scende nel secchio ("blob blob", "plic plic", "glu"), senza toccare lo schermo e senza dire la tacca.',
+      'Segnali per fermarsi: "imbroglia" o "non è giusto" detto due volte, colpi sullo schermo, tiri a raffica, "quasi" cercati apposta ridendo, tre tiri uguali per far arrivare il drago grande, il vulcano rifiutato il giorno dopo. Segnali di noia: partite sotto i 45 secondi, errori fatti ridendo, il vulcano scelto sempre per ultimo. Cosa fare: chiudere con il rituale e, in un altro momento, abbassare di un livello qui sotto, oppure fare una sola partita al giorno. Mai parlare di livelli davanti a lui.',
+      'Livelli: 1 stampo grande; 2 stampo grande ma più lontano, si impara in che verso spostare la leva; 3 stampo piccolo; 4 lo stampo cambia posto; 5 la lava cambia una volta (si vede cosa scende dallo scivolo del vulcano nel secchio: grumi scuri, la lava diventa densa, rosso scuro, e va meno lontano; gocce gialle, fluida, va più lontano; un fiotto arancione, torna normale); 6 la lava cambia a ogni gemma, mai alla prima; 7 stampo stretto, una tacca sola: ogni cambio di lava va previsto; 8 lo stampo stretto cambia posto oppure cambia la lava, una cosa per gemma; 9 una volta per partita cambiano tutti e due, prima il secchio e poi lo stampo; 10 ogni partita è una delle situazioni dei livelli 4-9.',
+      'Salire e scendere: fino al 5 si sale dopo due partite di fila con al massimo 2 tiri per gemma. Dal 6 servono anche almeno 2 giorni di gioco su quel livello; per lasciare il 7 deve prevedere la lava almeno una volta su due, per lasciare l\'8 deve prendere al primo tiro almeno metà delle gemme in cui qualcosa cambia. Al massimo un livello al giorno; al 10 si resta. Fino al 6 si scende se servono più di 3 tiri per gemma o se esce dopo un tiro non riuscito; dal 7 dopo un\'uscita così o dopo due partite di fila sopra i 3 tiri per gemma, mai perché non prevede. Se resta fermo al 7 o all\'8 per 4 giorni non sale da solo: decidete voi (vedi l\'avviso qui sotto).',
+      'La fucina di Efesto: con i livelli più alti mai raggiunti, nel vulcano compaiono una fucina con l\'incudine (7), un mantice (8), una campana (9) e un cagnolino d\'oro (10), e restano anche se il livello scende. Compaiono all\'inizio di una partita, senza festa. Non prometteteli mai come premio.'
     ]
   });
 })();
