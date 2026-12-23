@@ -789,7 +789,10 @@
     root.querySelector('.corner').addEventListener('click', () => leave());
     els.endBtns.querySelector('.home').addEventListener('click', () => leave());
     root.querySelector('.bigMap').addEventListener('click', () => leave());
-    els.endBtns.querySelector('.again').addEventListener('click', () => { Sound.tap(); const c = ctx; unmount(); mount(container, c); startGame(); });
+    els.endBtns.querySelector('.again').addEventListener('click', () => {
+      Sound.tap(); const c = ctx; unmount(); mount(container, c);
+      if (!state.tipShown) startGame();   // con una frase per voi resta la schermata di partenza: il tempo di leggerla
+    });
     root.querySelector('.start').addEventListener('click', () => { Sound.unlock(); startGame(); });
     root.querySelector('.easy').addEventListener('click', () => acceptEasy());
     root.querySelector('.askMap').addEventListener('click', () => { Sound.tap(); exitNow(); });
@@ -808,6 +811,8 @@
   const TIPS = [
     { key: 'ultima', at: 'start', max: 3, free: true, when: 'Prima di premere play, nell\'ultima partita della giornata.',
       ok: () => state.lastKind === 'day', text: w => `«Questa è l'ultima partita di oggi: poi ${w.cucciolo} va a nanna.»` },
+    { key: 'ultimaT', at: 'start', max: 3, free: true, when: 'Prima di premere play, nell\'ultima partita di taxi di oggi, se non è l\'ultima della giornata.',
+      ok: () => state.lastKind === 'land', text: () => '«Questa è l\'ultima partita del taxi, oggi: poi torniamo alla mappa.»' },
     { key: 'protesta', at: 'start', max: 3, when: 'Prima di premere play, dal livello 5.',
       ok: () => state.level >= 5, text: () => 'Il cielo ora può cambiare da solo. Se protesta, dite solo: «Dà fastidio quando cambia.»' },
     { key: 'silenzio', at: 'start', max: 3, when: 'Prima di premere play, a tutti i livelli.',
@@ -1504,7 +1509,7 @@
     guide: [
       'Il cucciolo fa il taxi per gli animali del bosco. Con il Sole hanno fame: conta il cibo che portano nello zainetto. Con la Luna hanno sonno: conta quanto sono grandi, e ognuno cerca il letto della sua misura. Allena a cambiare regola quando cambia la situazione. Non si perde mai: se la casa è un\'altra, l\'animale resta in groppa e si riprova. La gemma è sempre la stessa.',
       'La prima volta scegliete un momento calmo e sedetevi accanto al bambino. Non spiegate la regola: si scopre guardando. Nei primi livelli il cambio lo chiama il bambino, toccando il Sole o la Luna. Più avanti il cielo cambia anche da solo, e prima si stiracchia per avvisare.',
-      'Frasi da dire. Dopo una consegna: "Grazie, taxi!" Durante un cambio, se ha fretta: "Aspettiamo che finisca." Dopo un errore: "Prima contava quello. E adesso?" Alla fine: "È finita e dispiace. Il bosco resta lì."',
+      'Frasi da dire. Dopo una consegna: "Grazie, taxi!" Durante un cambio, se ha fretta: "Aspettiamo che finisca." Se chiede cosa deve fare: "Prova una casa, e guardiamo cosa succede." Dopo un errore, solo se il cielo è già cambiato e vi guarda, al massimo una volta per partita: "Prima contava quello. E adesso?" Negli altri casi un sorriso e silenzio. Alla fine: "È finita e dispiace. Il bosco resta lì."',
       'Da evitare: "Hai sbagliato", "Attento, adesso cambia!", "Te l\'avevo detto", "Sei bravissimo", "Vedi che le regole si accettano?", "La Luna ha detto a nanna". Non indicate la casa e non dite "ha fame" o "ha sonno": è il segnale che il bambino deve leggere da solo.',
       'Se dice "non è giusto": "Dà fastidio quando cambia", poi silenzio, senza discutere. Se dice "ci sta anche nel letto grande": "È vero, ci starebbe. Lui però cerca quello della sua misura." Se succede in due partite, accendete le copertine qui sotto: ogni animale avrà una mantellina uguale alla coperta del suo letto.',
       'La testa del drago grande è l\'aiuto: al primo tocco guarda il cielo, al secondo illumina la casa. Dopo un errore il gioco aiuta da solo: al secondo la casa si illumina, al terzo resta aperta solo quella. Se esce subito dopo un errore, offre una volta "un\'ultima facile".',
