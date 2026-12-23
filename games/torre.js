@@ -840,18 +840,21 @@
     if (!state || e.isPrimary === false) return;
     Sound.unlock();
     try { svg.setPointerCapture(e.pointerId); } catch (_) { /* va bene così */ }
-    touch(svgPt(e));
+    const p = svgPt(e);
+    touch(p);
+    if (state && state.drag) state.drag.p0 = p;
   }
   /* trascinare, facoltativo: la stanza toccata segue il dito, e se si lascia su una molletta va lì (utile a chi parte
-     dalla cima). Su una molletta occupata le due stanze si scambiano. Lasciata altrove vale come un tocco. */
-  function startDrag(r, k0) { state.drag = { r, k0, el: null, p0: null }; }
+     dalla cima). Da molletta a molletta occupata le due stanze si scambiano. Lasciata lontano dal filo vale come un tocco. */
+  function startDrag(r, k0) { state.drag = { r, k0, el: null, p0: null, max: 0 }; }
   function onMove(e) {
     const d = state && state.drag;
     if (!d || e.isPrimary === false) return;
     const p = svgPt(e);
-    if (!d.p0) { d.p0 = p; return; }
+    if (!d.p0) d.p0 = p;
+    d.max = Math.max(d.max, Math.hypot(p.x - d.p0.x, p.y - d.p0.y));
     if (!d.el) {
-      if (Math.hypot(p.x - d.p0.x, p.y - d.p0.y) < 26) return;
+      if (d.max < 26) return;
       d.el = document.createElementNS(NS, 'g'); d.el.setAttribute('opacity', '.9'); d.el.innerHTML = miniSVG(state.t.rooms[d.r], d.r === state.geo.n); els.fly.appendChild(d.el);
     }
     d.el.setAttribute('transform', `translate(${p.x.toFixed(1)},${(p.y - 20).toFixed(1)}) scale(1.1)`);
@@ -859,24 +862,45 @@
     state.pinEls.forEach((el, k) => el.classList.toggle('on', k === over && state.held[k] === undefined));
   }
   function onUp(e) { if (state && e.isPrimary !== false) endDrag(svgPt(e)); }
-  const pinAt = p => state.plan.findIndex((r, k) => Math.abs(p.x - PINS[k]) <= 70 && p.y >= 650 && p.y <= 834);
+  /* lasciata vicino al filo la stanza va alla molletta più vicina: a questa età si manca spesso di poco */
+  function pinAt(p) {
+    const last = state.plan.length - 1;
+    if (last < 0 || p.x < PINS[0] - 95 || p.x > PINS[last] + 130 || p.y < (p.x < ROOM_X - 40 ? 580 : 645)) return -1;
+    return PINS.slice(0, last + 1).reduce((b, x, k) => (Math.abs(p.x - x) < Math.abs(p.x - PINS[b]) ? k : b), 0);
+  }
+  /* p = dove si alza il dito; null = gesto interrotto (dall'iPad) */
   function endDrag(p) {
-    const s = state, d = s.drag;
+    const s = state, d = s.drag, open = s.phase === 'plan' || (s.phase === 'concert' && !s.concert.playing);
     s.drag = null;
-    if (d && d.el) {
+    if (!d) return;
+    let out = true;   // non è finita su una molletta
+    if (d.el) {
       d.el.remove();
-      const k = p ? pinAt(p) : -1;
-      if (k >= 0 && s.held[k] === undefined && ['plan', 'concert'].includes(s.phase) && (s.phase !== 'concert' || !s.concert.playing) && !s.asleep.includes(d.r)) {
-        const at = s.plan.indexOf(d.r), other = s.plan[k], back = at >= 0 ? at : d.k0;
-        if (at !== k) {
-          if (at >= 0) s.plan[at] = null;
-          s.plan[k] = d.r; s.slot = null;
-          if (other !== null) { if (back !== null && back !== k && s.plan[back] === null) s.plan[back] = other; }   // si scambiano; se non c'è posto, quella di prima torna a casa
-          if (s.phase === 'plan') { touched(); if (d.first) s.rec.firstPin = k; }
-          S.soft();
+      const k = p && d.max >= 60 ? pinAt(p) : -1, at = s.plan.indexOf(d.r);   // un tocco un po' mosso resta un tocco
+      const home = () => { if (at !== d.k0) { if (at >= 0) s.plan[at] = null; if (d.k0 !== null && s.plan[d.k0] === null) s.plan[d.k0] = d.r; } if (d.first) { s.rec.firstPin = null; s.rec.firstHow = null; } };
+      if (open && !s.asleep.includes(d.r)) {
+        if (!p && d.max >= 60) { out = false; home(); }   // interrotto: la stanza torna dov'era
+        else if (k >= 0 && s.held[k] !== undefined) { out = false; home(); S.gold(); again(s.pinEls[k], 'glint', 520); }   // un pezzo tenuto dal papà non si muove
+        else if (k >= 0) {
+          const other = s.plan[k];
+          out = false;
+          if (at !== k) {
+            if (at >= 0) s.plan[at] = null;
+            s.plan[k] = d.r; s.slot = null;
+            if (other !== null) {   // da molletta a molletta si scambiano; se arriva dalla torre, o se l'altra dorme, l'altra torna a casa
+              if (d.k0 !== null && s.plan[d.k0] === null && !s.asleep.includes(other)) s.plan[d.k0] = other;
+              else flyThing(miniSVG(s.t.rooms[other], other === s.geo.n), pinPt(k), roomPt(other), 300, 1, 1.6);
+            }
+            S.soft();
+          }
+          if (s.phase === 'plan') { touched(); if (d.first) { s.rec.firstPin = k; s.rec.firstHow = 'trascina'; } }
+          store().dragged = true;
         }
       }
-      if (s.pinEls.length) { syncPins(); s.pinEls.forEach(el => { const m = el.querySelector('.mini'); if (m) m.setAttribute('opacity', 1); }); if (k >= 0) again(s.pinEls[k], 'swing', 720); }
+      if (s.pinEls.length) { syncPins(); s.pinEls.forEach(el => { const m = el.querySelector('.mini'); if (m) m.setAttribute('opacity', 1); }); if (k >= 0 && !out) again(s.pinEls[k], 'swing', 720); }
+    }
+    if (d.full && out && open && p !== null) {   // filo pieno: il "tiiing" suona solo se la stanza non è finita su una molletta
+      if (s.phase === 'plan') tiing(d.r); else { s.concert.tiing = (s.concert.tiing || 0) + 1; tiing(d.r); s.rec.tiing--; }
     }
     if (s.phase === 'plan') full();
   }
@@ -924,9 +948,12 @@
     }
     const to = s.slot !== null && s.plan[s.slot] === null ? s.slot : freePin();
     startDrag(i, null); poke(i); S.obj(r.give);
-    if (to < 0) { tiing(i); return; }
+    if (to < 0) { s.drag.full = true; return; }
     touched();
-    if (s.rec.firstPin === null) { s.rec.firstPin = to; s.drag.first = true; }
+    if (s.rec.firstPin === null) {   // da dove comincia. Con un tocco semplice la prima molletta è automatica e non dice niente
+      s.rec.firstPin = to; s.rec.firstHow = s.slot === to ? 'molletta' : 'tocco'; s.drag.first = true;
+      if (s.rec.firstGoal === undefined) s.rec.firstGoal = s.t.lab.includes(r.give);   // la prima stanza dà quello che serve in cima, ovunque finisca
+    }
     hang(i, to);
   }
   function hang(i, k) {
@@ -948,8 +975,10 @@
   /* la prima volta che il filo è pieno: serve per sapere se poi, prima di partire, ha cambiato idea */
   function full() {
     const s = state;
-    if (s.concert || s.plan.includes(null) || s.rec.vias.length || s.rec.firstFull) return;
-    s.rec.firstFull = s.plan.slice(); s.rec.firstFullOk = walk(s.t.rooms, s.t.lab, s.plan).ok;
+    if (s.concert || s.plan.includes(null) || s.rec.vias.length) return;
+    const key = s.plan.join();
+    if (s.rec.firstFull) { if (key !== s.fullKey) { s.fullKey = key; s.rec.changed++; } return; }   // un cambio = il filo torna pieno in un ordine diverso, con qualunque gesto
+    s.fullKey = key; s.rec.firstFull = s.plan.slice(); s.rec.firstFullOk = walk(s.t.rooms, s.t.lab, s.plan).ok;
   }
   function tapPin(k) {
     const s = state;
@@ -1051,7 +1080,6 @@
     const rec = s.rec;
     if (!rec.vias.length) {
       rec.viaMs = Math.round(now() - s.gemAt);
-      rec.changed = rec.firstFull ? plan.filter((r, i) => r !== rec.firstFull[i]).length : 0;
       const u = plan.map((r, i) => i).filter(i => s.t.useless.includes(plan[i]));
       rec.trap = u.length ? (u.some(i => i < w.at) ? 'aperta' : 'chiusa') : null;
     }
@@ -1238,7 +1266,7 @@
     if (k >= 0) { unhang(k); return; }
     const to = s.slot !== null && s.plan[s.slot] === null ? s.slot : freePin();
     poke(g.i); S.obj(s.t.rooms[g.i].give);
-    if (to < 0) { s.concert.tiing = (s.concert.tiing || 0) + 1; const r = s.rec; tiing(g.i); r.tiing--; return; }
+    if (to < 0) { s.drag.full = true; return; }
     hang(g.i, to);
   }
   function playConcert() {
@@ -1553,7 +1581,7 @@
       I numeri guardano solo la seconda e la terza gemma: la prima è sempre facile.
       <b>Al primo via, senza aiuto</b>: il cucciolo è arrivato in cima al primo viaggio. Guardare cosa serve lassù, toccando una volta la testa del drago, non toglie niente.
       <b>Primo stop</b>: dove si è fermato il primo viaggio. "In cima" vuol dire che le stanze si aprivano, ma mancava la cosa per Dedalo.
-      <b>Cambi prima del via</b>: a filo pieno, quante stanze ha cambiato prima di far partire il cucciolo. Sono ripensamenti utili, non errori.
+      <b>Cambi prima del via</b>: a filo pieno, quante volte ha cambiato il piano prima di far partire il cucciolo. Sono ripensamenti utili, non errori.
       <b>Suggerito?</b> e <b>Apposta?</b>: tenete premuto un secondo. Una partita "Suggerito" non conta per salire; una "Apposta" non conta né per salire né per scendere.
       I tempi sono solo nei dati che mandate e non contano mai per il livello.</p>`;
   }
@@ -1590,10 +1618,10 @@
     tips: TIPS.map(t => ({ key: t.key, def: t.def !== false, at: t.at, max: t.max, when: t.when, try: t.try, text: lilla => t.text(W(lilla)) })),
     _debug: () => state,   // solo per i test automatici
     _checkLevels: checkLevels,
-    _engine: { FORMS, LEVELS, SAFE, FIRST, OBJS, TOP, walk, solve, orders, towerWhy, finishTower, makeTower, safeTower, parse, autoHelp, askSleep, nearest, canRise, mustDrop, settle, playLevel, nextWood, touch: p => { touch(p); if (state) endDrag(null); }, fast: n => { FAST = n; } },
+    _engine: { FORMS, LEVELS, SAFE, FIRST, OBJS, TOP, walk, solve, orders, towerWhy, finishTower, makeTower, safeTower, parse, autoHelp, askSleep, nearest, canRise, mustDrop, settle, playLevel, nextWood, touch: p => { touch(p); if (state) endDrag(p); }, fast: n => { FAST = n; } },
     guide: [
       `Dedalo, in cima alla torre, costruisce un drago di legno, e il cucciolo vuole salirci. Ogni stanza dà un oggetto, e molte hanno un guaio: la lanterna serve per il buio, la chiave per il lucchetto. Il bambino appende le stanze al filo nell'ordine che ha pensato, poi tocca il cucciolo per farlo partire. Allena a pensare prima di fare. Non si perde mai: se manca un oggetto il cucciolo si siede, il filo resta com'è e si può cambiare. La gemma è sempre la stessa, al primo viaggio o al quinto.`,
-      `La prima volta scegliete un momento calmo e sedetevi accanto a lui, con le mani lontane dallo schermo. Non spiegate: si scopre toccando. Un tocco appende una stanza, un altro la stacca, senza limiti. Si può anche trascinare una stanza sulla molletta che si vuole, per esempio l'ultima. Se sta fermo a guardare, sta pensando: contate in silenzio fino a dieci prima di parlare.`,
+      `La prima volta scegliete un momento calmo e sedetevi accanto a lui, con le mani lontane dallo schermo. Non spiegate: si scopre toccando. Un tocco appende una stanza, un altro la stacca, senza limiti. Le stanze si possono anche trascinare dove vuole lui: se lo scopre lasciatelo fare, non mostrateglielo voi. Se sta fermo a guardare, sta pensando: contate in silenzio fino a dieci prima di parlare.`,
       `L'aiuto è la testa del drago grande. Al primo tocco mostra cosa serve lassù e quali stanze ce l'hanno; al secondo fa addormentare una stanza che non serve. Dalla terza volta che il cucciolo si ferma, il drago aiuta da solo: tiene una stanza giusta con una molletta dorata. La prima stanza e la partenza restano al bambino. Chiedere aiuto non toglie niente.`,
       `Frasi da dire. Alla prima gemma, una volta sola: "Cosa serve lassù?", poi silenzio. Se il cucciolo si ferma: "Si è fermato lì. Cosa cambiamo?" Se il filo non basta: "Il filo è corto. Che si fa?" Se è difficile: "Fa arrabbiare. Un'altra idea, o chiediamo al drago?" Se chiede qual è quella giusta: "Provala. Se non va, la cambi." Se ha cambiato idea prima di partire e il viaggio è riuscito: "Hai cambiato una stanza prima di partire: è servito."`,
       `Da evitare: "Pensa, prima di toccare!", "Sei sicuro?", "E se mettessi quella lì?", "Hai sbagliato", "Dai, è facile!", "Sei un genio", "Dedalo ti aspetta". Le stanze le sceglie lui: non dite quale, non indicatela e non contate i viaggi ad alta voce.`,
