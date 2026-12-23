@@ -509,6 +509,7 @@
     // ultima partita di oggi: l'ultima torcia accesa pulsa per tutta la partita
     if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${ds.done}"]`); if (t) t.classList.add('last'); }
 
+    if (!ds.asleep && LEVELS[g.level + 1] && Store.takeRise(ID)) setLevel(g, g.level + 1, 'su');   // salita rimasta in sospeso
     // livello: da quando c'è (per contare i giorni a un livello) e il più alto raggiunto (fucina)
     if (g.levelAt !== g.level) {
       const manual = g.levelAt !== undefined;   // cambiato a mano dall'area genitori
@@ -1617,6 +1618,8 @@
     if (how === 'su') g.lastUp = today; else g.lastDown = today;
     if (to > (g.maxLevel || 0)) g.maxLevel = to;
   }
+  /* un livello nuovo al giorno in tutta la mappa: se oggi è già salito un altro gioco, la salita scatta un altro giorno */
+  function riseOrHold(g) { if (Store.riseAllowed()) setLevel(g, g.level + 1, 'su'); else Store.holdRise(ID); }
   /* Dal 6 si sale solo se: ha giocato al livello in almeno 2 giorni diversi (non serve se torna a un livello già
      superato); le ultime 2 partite al livello sono finite, con al massimo 2 tiri per gemma e senza uscite dopo un
      tiro non riuscito; al 7 prevede la lava in almeno metà dei cambi (almeno 4, contando all'indietro) e dalla
@@ -1661,9 +1664,9 @@
     if (lv <= 5) {
       if (completed && tries !== null && tries <= 2) {
         g.streak = (g.streak || 0) + 1;
-        if (g.streak >= 2 && g.lastUp !== Store.today()) setLevel(g, lv + 1, 'su');
+        if (g.streak >= 2 && g.lastUp !== Store.today()) riseOrHold(g);
       } else g.streak = 0;
-    } else if (completed && canRise(g)) setLevel(g, lv + 1, 'su');
+    } else if (completed && canRise(g)) riseOrHold(g);
     Store.save();
   }
 

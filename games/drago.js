@@ -637,6 +637,7 @@
             g.sessions.some(x => x.level >= 5)) { g.level = 5; g.streak = 1; g.badStreak = 0; }   // al 5 era già perfetto: serie a 1
         g.fix2212 = true; Store.save();
       }
+      if (nextLevel(g) !== undefined && !Games.day(LAND).asleep && Store.takeRise(ID)) rise(g);   // salita rimasta in sospeso
       if (!document.getElementById('css-drago')) {
         const st = document.createElement('style'); st.id = 'css-drago'; st.textContent = CSS;
         document.head.appendChild(st);
@@ -1639,6 +1640,14 @@
     /* la draghina: sale dopo 3 partite buone di fila, al massimo una volta ogni 2 giorni.
        Partita buona: almeno 2 risvegli in cui camminava, in almeno 2 su 3 si è fermata da sola, nessun ritocco col drago sveglio.
        Scende se il drago la vede in più di un terzo dei risvegli in cui camminava. */
+    /* il livello dopo (per la draghina quello della sua scala); undefined se non c'è */
+    function nextLevel(g) {
+      if (lillaNow()) { const l = LADDER.lilla; return l[Math.max(0, l.indexOf(g.level)) + 1]; }
+      return typeof g.level === 'number' && g.level < Object.keys(LEVELS).length ? g.level + 1 : undefined;
+    }
+    function rise(g) { g.level = nextLevel(g); g.streak = 0; g.lastUp = Store.today(); g.longSleepNext = true; Store.save(); }
+    /* un livello nuovo al giorno in tutta la mappa: se oggi è già salito un altro gioco, la salita scatta un altro giorno */
+    function riseOrHold(g) { if (Store.riseAllowed()) rise(g); else Store.holdRise(ID); }
     function adaptLilla(g, m) {
       const ladder = LADDER.lilla, i = Math.max(0, ladder.indexOf(g.level));
       if (!m.walk) return;
@@ -1646,9 +1655,7 @@
       else if (m.walk >= 2 && m.walkOk / m.walk >= 2 / 3 && !m.retouch) {
         g.streak = (g.streak || 0) + 1;
         const gap = g.lastUp ? Math.round((new Date(Store.today()) - new Date(g.lastUp)) / 86400000) : 99;
-        if (g.streak >= 3 && i < ladder.length - 1 && gap >= 2) {
-          g.level = ladder[i + 1]; g.streak = 0; g.lastUp = Store.today(); g.longSleepNext = true;
-        }
+        if (g.streak >= 3 && i < ladder.length - 1 && gap >= 2) riseOrHold(g);
       } else g.streak = 0;
       Store.save();
     }
@@ -1686,9 +1693,7 @@
             const walked = last2.reduce((a, x) => a + (x.stalWalk || 0), 0), drops = last2.reduce((a, x) => a + (x.stalDrops || 0), 0);
             stalOk = walked >= 3 && drops <= 1;
           }
-          if (g.streak >= 2 && stalOk && g.level < Object.keys(LEVELS).length && g.lastUp !== today) {
-            g.level++; g.streak = 0; g.lastUp = today; g.longSleepNext = true;
-          }
+          if (g.streak >= 2 && stalOk && g.level < Object.keys(LEVELS).length && g.lastUp !== today) riseOrHold(g);
         } else if (bad > 0) g.streak = 0;
       }
       Store.save();

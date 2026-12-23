@@ -422,6 +422,7 @@
       const st = document.createElement('style'); st.id = 'css-ponte'; st.textContent = CSS; document.head.appendChild(st);
     }
     const ds = Games.day(LAND);
+    if (!ds.asleep && g.level < Object.keys(LEVELS).length && Store.takeRise(ID)) rise(g);   // salita rimasta in sospeso ieri
     let torches = '';
     if (ds.limit > 0) {
       const w = 56, x0 = 880 - (ds.limit - 1) * w / 2;
@@ -976,6 +977,7 @@
      accompagnamento, nessun "rivisto"; il "rivedi" prima di partire non toglie il pulito), al massimo
      una volta al giorno. Scende se in una partita 2 attraversamenti su 3 sono accompagnati.
      Le partite lasciate a metà non contano. */
+  const rise = g => { g.level++; g.streak = 0; g.lastUp = Store.today(); Store.save(); };
   function adapt(completed) {
     const g = store();
     if (!g.auto || !completed) return;
@@ -986,7 +988,7 @@
     } else if (clean >= 2) {
       g.streak = (g.streak || 0) + 1;
       if (g.streak >= 2 && g.level < Object.keys(LEVELS).length && g.lastUp !== Store.today()) {
-        g.level++; g.streak = 0; g.lastUp = Store.today();
+        if (Store.riseAllowed()) rise(g); else Store.holdRise(ID);   // un livello nuovo al giorno in tutta la mappa
       }
     } else g.streak = 0;
     Store.save();
