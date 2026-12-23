@@ -154,17 +154,22 @@
       <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: le terre dormono fino a domani, sul forziere compare il fiocco della sera della tana. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
   }
 
-  /* terre che si aprono solo dopo la conferma dell'adulto (il bosco) */
+  /* terre che si aprono solo dopo la conferma dell'adulto (bosco e torre): le parole che cambiano */
+  const CONFIRM = {
+    bosco: { o: 'o', the: 'il bosco', from: 'dalla prima partita al ponte' },
+    torre: { o: 'a', the: 'la torre', from: 'dalla prima partita al bosco' }
+  };
   function confirmSection(l) {
     const st = Games.openStatus(l), lilla = Store.profile() === 'lilla';
+    const { o, the, from } = CONFIRM[l.id] || CONFIRM.bosco;
     const STATUS = {
-      open: 'Aperto',
-      ready: 'Pronto: decidete voi quando',
+      open: `Apert${o}`,
+      ready: `Pront${o}: decidete voi quando`,
       ask: 'Decidete voi: manca solo qualcosa a ponte o vulcano, ma è passato abbastanza tempo',
-      now: 'Confermato: si apre appena tornate alla mappa',
-      tomorrow: 'Confermato: si apre domani, alla prima apertura della mappa',
+      now: `Confermat${o}: si apre appena tornate alla mappa`,
+      tomorrow: `Confermat${o}: si apre domani, alla prima apertura della mappa`,
       wait: 'Non ancora',
-      adult: 'Nella nebbia: l\'avete rimesso voi, non si apre da solo'
+      adult: `Nella nebbia: l'avete rimess${o} voi, non si apre da sol${o}`
     };
     const checks = st.rule ? Object.values(st.rule.checks).map(c => `<li>${c.ok ? '✓' : '·'} ${c.label}${c.info ? ` <span class="muted">(${c.info})</span>` : ''}</li>`).join('') : '';
     let btns = '';
@@ -177,12 +182,12 @@
       btns += `<button data-opennow="${l.id}">Apri adesso</button>`;
     }
     return `<h2>${l.name}: quando si apre</h2>
-      <p class="muted">${lilla ? 'Per la draghina non si apre da solo: lo aprite voi, meglio non lo stesso giorno in cui l\'ha scoperto il cucciolo.'
-        : 'Non si apre mai da solo. Quando i dati dicono che è il momento, qui compare "Pronto": confermate voi, in una settimana calma, e la nebbia si alza alla prima apertura della mappa di quel giorno, prima della prima partita. Se la settimana è agitata, aspettate: non succede niente. Al bambino non dite quando: se chiede, «La nebbia se ne va un giorno, quando il bosco è pronto.»'}</p>
+      <p class="muted">${lilla ? `Per la draghina non si apre da sol${o}: l${o} aprite voi, meglio non lo stesso giorno in cui l'ha scopert${o} il cucciolo.`
+        : `Non si apre mai da sol${o}. Quando i dati dicono che è il momento, qui compare "Pront${o}": confermate voi, in una settimana calma, e la nebbia si alza alla prima apertura della mappa di quel giorno, prima della prima partita. Se la settimana è agitata, aspettate: non succede niente. Al bambino non dite quando: se chiede, «La nebbia se ne va un giorno, quando ${the} è pront${o}.»`}</p>
       <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
       ${st.kind !== 'open' && !lilla ? `<details style="margin-top:6px"><summary class="muted" style="font-size:14px">Le condizioni, per voi (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
         <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
-        <p class="muted" style="font-size:14px">Servono tutte. Se dopo 20 giorni di gioco dalla prima partita al ponte mancano solo quelle su ponte e vulcano, qui compare "Decidete voi". "Apri adesso" apre subito, senza aspettare le condizioni.</p></details>` : ''}`;
+        <p class="muted" style="font-size:14px">Servono tutte. Se dopo 20 giorni di gioco ${from} mancano solo quelle su ponte e vulcano, qui compare "Decidete voi". "Apri adesso" apre subito, senza aspettare le condizioni.</p></details>` : ''}`;
   }
 
   /* terre con la regola di apertura (il ponte): quando si apre, rimanda, apri adesso */

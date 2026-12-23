@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '23/12/2026, sera';
+  const VERSION = '23/12/2026, sera (2)';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -17,6 +17,18 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '23/12, sera', title: 'Quinto gioco: la torre di Dedalo',
+      short: 'Pronto per la terra "La torre dei piani": il bambino prepara la strada appendendo le stanze a un filo, poi fa partire il cucciolo. Attenzione: resta nella nebbia, si apre dopo il bosco e solo quando lo confermate voi.',
+      text: '1) In cima alla torre Dedalo costruisce un drago di legno su ruote. Ogni stanza ha un guaio (buio, pioggia, gradino altissimo, lucchetto, polvere) e un oggetto che ne risolve un altro. 2) Si appendono le stanze al filo nell\'ordine pensato, poi si tocca il cucciolo e si guarda il piano succedere. Allena a pensare prima di fare. 3) Se manca un oggetto il cucciolo si siede davanti al guaio, il filo resta com\'è e si cambia un pezzo. La gemma è sempre la stessa. 4) Un tocco sulla testa del drago grande mostra cosa serve in cima, un altro fa addormentare una stanza che non serve; dalla terza fermata il drago tiene una stanza giusta con una molletta dorata. 5) Ogni torre ha sempre una soluzione: il gioco lo controlla da solo prima di proporla. 6) Dopo la terza gemma c\'è il concertino: le stanze suonano nell\'ordine che si vuole. 7) Con il passare delle partite il drago di legno cambia: non annunciatelo. 8) Si apre almeno 14 giorni di gioco dopo il bosco, con le altre condizioni scritte in "La torre dei piani: quando si apre", massimo 2 partite al giorno. 9) Istruzioni, frasi da dire e note "Suggerito?" e "Apposta?" sono nella sezione del gioco.',
+      try: [
+        { label: 'Torre: la primissima partita', game: 'torre', level: 1, firstTime: true, hint: 'È quella che vedrà la prima volta: la mano indica la stanza da toccare, poi il cucciolo.' },
+        { label: 'Livello 4: una stanza che non serve', game: 'torre', level: 4, set: { firstDone: true }, hint: 'Provate a sbagliare apposta tre volte, per vedere le mollette dorate.' },
+        { label: 'Livello 6: la strada troppo lunga', game: 'torre', level: 6, set: { firstDone: true }, hint: 'Toccate la testa del drago grande: mostra cosa serve in cima.' },
+        { label: 'Livello 8: Dedalo chiede due cose', game: 'torre', level: 8, set: { firstDone: true } },
+        { label: 'La nebbia della torre si alza', reveal: 'torre', go: 'map' }
+      ]
+    },
     {
       date: '23/12, sera', title: 'Quarto gioco: il taxi del Sole e della Luna',
       short: 'Pronto per la terra "Il bosco che cambia": il cucciolo porta a casa gli animali e, quando cambia il cielo, cambia la regola. Attenzione: resta nella nebbia, non prima del 16 gennaio e solo quando lo confermate voi.',

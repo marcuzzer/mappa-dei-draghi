@@ -19,7 +19,9 @@
     // alla prima apertura della mappa di una giornata (vedi RULES.bosco); al massimo 2 partite al giorno
     { id: 'bosco',   name: 'Il bosco che cambia',           skill: 'Cambiare regola (flessibilità)',             game: 'bosco',
       maxPerDay: 2, opensWhen: 'confirm' },
-    { id: 'torre',   name: 'La torre dei piani',            skill: 'Pensare prima di fare (pianificazione)',     game: null },
+    // la torre: come il bosco, si apre solo dopo la conferma dell'adulto (vedi RULES.torre); al massimo 2 partite al giorno
+    { id: 'torre',   name: 'La torre dei piani',            skill: 'Pensare prima di fare (pianificazione)',     game: 'torre',
+      maxPerDay: 2, opensWhen: 'confirm' },
     // il vulcano si apre dopo 3 partite di fila al drago finite senza uscire a metà; al massimo 2 partite al giorno
     { id: 'vulcano', name: 'Il vulcano tranquillo',         skill: 'Riprovare quando non riesce (frustrazione)', game: 'vulcano',
       maxPerDay: 2, opensAfter: { land: 'grotta', games: 3 } }
@@ -129,9 +131,39 @@
     const ok = base && checks.ponte.ok && checks.vulcano.ok;
     return { ok, askAdult: !ok && base && since >= 20, checks, playDays: days.length, since };
   }
+  /* ---- regola di apertura della torre (decisa con gli esperti il 23/12/2026) ----
+     Giorni di gioco fino a ieri. Tutte e quattro: almeno 14 giorni di gioco dalla prima partita al bosco (quel giorno
+     compreso); ultimi 3 giorni di gioco puliti, come per il bosco; ponte almeno 4 partite finite al livello 3 o oltre e,
+     nelle ultime 2 partite, almeno 2 attraversamenti puliti su 3; vulcano: lava prevista almeno una volta su due negli
+     ultimi cambi (almeno 4, contando all'indietro).
+     Rete di sicurezza: dopo 20 giorni di gioco dalla prima partita al bosco, se mancano solo ponte o vulcano
+     l'area genitori dice "Decidete voi". Conferma sempre l'adulto. */
+  function torreRule(asOf) {
+    const { past, days, last3 } = pastOf(asOf);
+    const of = id => past.filter(s => s._game === id), bosco = of('bosco'), ponte = of('ponte').filter(s => s.completed), vul = of('vulcano');
+    const since = bosco.length ? days.filter(d => d >= bosco[0]._day).length : 0;
+    const inLast3 = past.filter(s => last3.includes(s._day));
+    const dropped = ['drago', 'drago-b', 'vulcano', 'ponte', 'bosco'].some(id => {
+      const ss = of(id);
+      return ss.some((s, i) => i > 0 && last3.includes(s._day) && typeof s.level === 'number' && s.level < ss[i - 1].level);
+    });
+    const p3 = ponte.filter(s => s.level >= 3).length, p2 = ponte.slice(-2), cleanOk = p2.length === 2 && p2.every(s => (s.clean || 0) >= 2);
+    const calc = games.vulcano && games.vulcano._calc;
+    let n = 0, ok = 0;
+    if (calc) for (let i = vul.length - 1; i >= 0 && n < 4; i--) { const f = calc.foresee(vul[i].perGem); n += f.n; ok += f.ok; }
+    const checks = {
+      days14: { ok: since >= 14, label: 'Almeno 14 giorni di gioco dalla prima partita al bosco', info: bosco.length ? since + ' giorni' : 'bosco non ancora giocato' },
+      steady: { ok: last3.length >= 3 && inLast3.every(s => s.completed && !s.easyAccepted && !s.exitAfterFail) && !dropped,
+        label: 'Ultimi 3 giorni di gioco: partite finite, nessuna "ultima facile", nessuna uscita dopo un errore, nessun livello sceso', info: dropped ? 'un livello è sceso' : '' },
+      ponte: { ok: p3 >= 4 && cleanOk, label: 'Ponte: almeno 4 partite finite al livello 3 o oltre, e nelle ultime 2 almeno 2 attraversamenti puliti su 3', info: p3 + ' partite' },
+      vulcano: { ok: n >= 4 && ok * 2 >= n, label: 'Vulcano: ha previsto la lava almeno una volta su due negli ultimi cambi', info: n ? ok + ' su ' + n : '-' }
+    };
+    const base = checks.days14.ok && checks.steady.ok, all = base && checks.ponte.ok && checks.vulcano.ok;
+    return { ok: all, askAdult: !all && base && since >= 20, checks, playDays: days.length, since };
+  }
   /* una regola per terra (id della terra). opensWhen: 'rule' = si apre da sola quando la regola è soddisfatta (ponte);
      'confirm' = l'area genitori dice "pronta" e si apre solo dopo la conferma dell'adulto (bosco) */
-  const RULES = { ponte: openRule, bosco: boscoRule };
+  const RULES = { ponte: openRule, bosco: boscoRule, torre: torreRule };
   const NO_RULE = { ok: false, checks: {}, playDays: 0 };
   const ruleFor = (land, day) => (RULES[land.id] ? RULES[land.id](day) : NO_RULE);
 
