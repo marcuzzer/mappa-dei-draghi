@@ -351,6 +351,14 @@
       if (day) s.openDelay[landId] = day; else delete s.openDelay[landId];
       save();
     },
+    /* terre con la conferma dell'adulto (il bosco): confermata, si apre alla prima apertura della mappa del giorno */
+    openOk(landId) { return !!(load().openOk || {})[landId]; },
+    setOpenOk(landId, on) {
+      const s = load();
+      s.openOk = Object.assign({}, s.openOk);
+      if (on) s.openOk[landId] = true; else delete s.openOk[landId];
+      save();
+    },
     revealPending(landId) { return (load().reveal || {})[landId] === 'pending'; },
     setReveal(landId, v) {
       const s = load();

@@ -148,8 +148,40 @@
       <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: le terre dormono fino a domani, sul forziere compare il fiocco della sera della tana. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
   }
 
+  /* terre che si aprono solo dopo la conferma dell'adulto (il bosco) */
+  function confirmSection(l) {
+    const st = Games.openStatus(l), lilla = Store.profile() === 'lilla';
+    const STATUS = {
+      open: 'Aperto',
+      ready: 'Pronto: decidete voi quando',
+      ask: 'Decidete voi: manca solo qualcosa a ponte o vulcano, ma è passato abbastanza tempo',
+      now: 'Confermato: si apre appena tornate alla mappa',
+      tomorrow: 'Confermato: si apre domani, alla prima apertura della mappa',
+      wait: 'Non ancora',
+      adult: 'Nella nebbia: l\'avete rimesso voi, non si apre da solo'
+    };
+    const checks = st.rule ? Object.values(st.rule.checks).map(c => `<li>${c.ok ? '✓' : '·'} ${c.label}${c.info ? ` <span class="muted">(${c.info})</span>` : ''}</li>`).join('') : '';
+    let btns = '';
+    if (st.kind === 'open') btns = `<button data-ruleclose="${l.id}">Rimetti nella nebbia</button>`;
+    else if (lilla) btns = `<button class="primary" data-opennow="${l.id}">Apri adesso</button>`;
+    else {
+      if (st.kind === 'ready' || st.kind === 'ask') btns += `<button class="primary" data-confirm="${l.id}">Conferma: si apre alla prima mappa del giorno</button>`;
+      if (st.kind === 'now' || st.kind === 'tomorrow') btns += `<button data-unconfirm="${l.id}">Annulla la conferma</button>`;
+      if (st.kind === 'adult') btns += `<button data-rulereset="${l.id}">Lascia decidere alla regola</button>`;
+      btns += `<button data-opennow="${l.id}">Apri adesso</button>`;
+    }
+    return `<h2>${l.name}: quando si apre</h2>
+      <p class="muted">${lilla ? 'Per la draghina non si apre da solo: lo aprite voi, meglio non lo stesso giorno in cui l\'ha scoperto il cucciolo.'
+        : 'Non si apre mai da solo. Quando i dati dicono che è il momento, qui compare "Pronto": confermate voi, in una settimana calma, e la nebbia si alza alla prima apertura della mappa di quel giorno, prima della prima partita. Se la settimana è agitata, aspettate: non succede niente. Al bambino non dite quando: se chiede, «La nebbia se ne va un giorno, quando il bosco è pronto.»'}</p>
+      <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
+      ${st.kind !== 'open' && !lilla ? `<details style="margin-top:6px"><summary class="muted" style="font-size:14px">Le condizioni, per voi (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
+        <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
+        <p class="muted" style="font-size:14px">Servono tutte. Se dopo 20 giorni di gioco dalla prima partita al ponte mancano solo quelle su ponte e vulcano, qui compare "Decidete voi". "Apri adesso" apre subito, senza aspettare le condizioni.</p></details>` : ''}`;
+  }
+
   /* terre con la regola di apertura (il ponte): quando si apre, rimanda, apri adesso */
   function ruleSection(l) {
+    if (l.opensWhen === 'confirm') return confirmSection(l);
     const st = Games.openStatus(l), lilla = Store.profile() === 'lilla';
     const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit' });
     const STATUS = {
@@ -467,7 +499,14 @@
     });
     const landById = id => Games.LANDS.find(l => l.id === id);
     container.querySelectorAll('[data-opennow]').forEach(b => b.addEventListener('click', () => {
+      if (Store.openOk(b.dataset.opennow)) Store.setOpenOk(b.dataset.opennow, false);
       Store.setOpened(b.dataset.opennow, true); Store.setReveal(b.dataset.opennow, 'pending'); render(container, onClose);
+    }));
+    container.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
+      Store.setOpenOk(b.dataset.confirm, true); render(container, onClose);
+    }));
+    container.querySelectorAll('[data-unconfirm]').forEach(b => b.addEventListener('click', () => {
+      Store.setOpenOk(b.dataset.unconfirm, false); render(container, onClose);
     }));
     container.querySelectorAll('[data-ruleclose]').forEach(b => b.addEventListener('click', () => {
       Store.setOpened(b.dataset.ruleclose, false); render(container, onClose);

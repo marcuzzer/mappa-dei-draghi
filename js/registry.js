@@ -15,7 +15,10 @@
     // prima della prima partita; al massimo 2 partite al giorno
     { id: 'ponte',   name: 'Il ponte della memoria',        skill: 'Tenere a mente (memoria di lavoro)',         game: 'ponte',
       maxPerDay: 2, opensWhen: 'rule' },
-    { id: 'bosco',   name: 'Il bosco che cambia',           skill: 'Cambiare regola (flessibilità)',             game: null },
+    // il bosco: quando la regola è soddisfatta l'area genitori dice "pronto", l'adulto conferma e la terra si apre
+    // alla prima apertura della mappa di una giornata (vedi RULES.bosco); al massimo 2 partite al giorno
+    { id: 'bosco',   name: 'Il bosco che cambia',           skill: 'Cambiare regola (flessibilità)',             game: 'bosco',
+      maxPerDay: 2, opensWhen: 'confirm' },
     { id: 'torre',   name: 'La torre dei piani',            skill: 'Pensare prima di fare (pianificazione)',     game: null },
     // il vulcano si apre dopo 3 partite di fila al drago finite senza uscire a metà; al massimo 2 partite al giorno
     { id: 'vulcano', name: 'Il vulcano tranquillo',         skill: 'Riprovare quando non riesce (frustrazione)', game: 'vulcano',
@@ -38,14 +41,17 @@
     return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
   };
   const dayDiff = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
-  function openRule(asOf) {
+  function pastOf(asOf) {
     const all = [];
     Object.entries(Store.get().games || {}).forEach(([id, g]) => (g.sessions || []).forEach(s => {
       if (!s.ignored) all.push(Object.assign({ _game: id, _day: Store.sessionDay(s) }, s));
     }));
     const past = all.filter(s => s._day < asOf).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     const days = [...new Set(past.map(s => s._day))].sort();
-    const last3 = days.slice(-3), lastDay = days[days.length - 1];
+    return { past, days, last3: days.slice(-3), lastDay: days[days.length - 1] };
+  }
+  function openRule(asOf) {
+    const { past, days, last3, lastDay } = pastOf(asOf);
     const inLast3 = past.filter(s => last3.includes(s._day));
     const clean = s => s.completed && !s.easyAccepted;
     const t = Store.tana();
@@ -92,6 +98,43 @@
     return { ok: checks.tana.ok && checks.lastDay.ok && (A || B), via: A ? 'A' : B ? 'B' : null, checks, playDays: days.length };
   }
 
+  /* ---- regola di apertura del bosco (decisa con gli esperti il 23/12/2026) ----
+     Giorni di gioco fino a ieri. Tutte e cinque: non prima del 16/1/2027; almeno 10 giorni di gioco dalla prima partita
+     al ponte (quel giorno compreso); ultimi 3 giorni di gioco puliti (partite finite, nessuna "ultima facile", nessuna
+     uscita dopo un errore, nessun livello sceso); ponte almeno 2 partite finite al livello 3 o oltre; vulcano almeno 4
+     partite finite al livello 6 o oltre e nessuna nota "Colpa al gioco" nelle ultime 3.
+     Rete di sicurezza: dopo 20 giorni di gioco dalla prima partita al ponte, se mancano solo le ultime due
+     l'area genitori dice "Decidete voi" (askAdult). Non si apre mai da sola: conferma sempre l'adulto. */
+  const BOSCO_FROM = '2027-01-16';
+  function boscoRule(asOf) {
+    const { past, days, last3 } = pastOf(asOf);
+    const inLast3 = past.filter(s => last3.includes(s._day));
+    const ponte = past.filter(s => s._game === 'ponte'), vul = past.filter(s => s._game === 'vulcano');
+    const since = ponte.length ? days.filter(d => d >= ponte[0]._day).length : 0;
+    const dropped = ['drago', 'drago-b', 'vulcano', 'ponte'].some(id => {
+      const ss = past.filter(s => s._game === id);
+      return ss.some((s, i) => i > 0 && last3.includes(s._day) && typeof s.level === 'number' && s.level < ss[i - 1].level);
+    });
+    const p3 = ponte.filter(s => s.completed && s.level >= 3).length, v6 = vul.filter(s => s.completed && s.level >= 6).length;
+    const blamed = vul.slice(-3).some(s => s.blame === 'si');
+    const checks = {
+      date: { ok: asOf >= BOSCO_FROM, label: 'Non prima di sabato 16 gennaio (dopo le feste e i primi giorni di scuola)', info: '' },
+      days10: { ok: since >= 10, label: 'Almeno 10 giorni di gioco dalla prima partita al ponte', info: ponte.length ? since + ' giorni' : 'ponte non ancora giocato' },
+      steady: { ok: last3.length >= 3 && inLast3.every(s => s.completed && !s.easyAccepted && !s.exitAfterFail) && !dropped,
+        label: 'Ultimi 3 giorni di gioco: partite finite, nessuna "ultima facile", nessuna uscita dopo un errore, nessun livello sceso', info: dropped ? 'un livello è sceso' : '' },
+      ponte: { ok: p3 >= 2, label: 'Ponte: almeno 2 partite finite al livello 3 o oltre', info: p3 + '' },
+      vulcano: { ok: v6 >= 4 && !blamed, label: 'Vulcano: almeno 4 partite finite al livello 6 o oltre, nessuna nota "Colpa al gioco" nelle ultime 3', info: v6 + (blamed ? ', nota presente' : '') }
+    };
+    const base = checks.date.ok && checks.days10.ok && checks.steady.ok;
+    const ok = base && checks.ponte.ok && checks.vulcano.ok;
+    return { ok, askAdult: !ok && base && since >= 20, checks, playDays: days.length, since };
+  }
+  /* una regola per terra (id della terra). opensWhen: 'rule' = si apre da sola quando la regola è soddisfatta (ponte);
+     'confirm' = l'area genitori dice "pronta" e si apre solo dopo la conferma dell'adulto (bosco) */
+  const RULES = { ponte: openRule, bosco: boscoRule };
+  const NO_RULE = { ok: false, checks: {}, playDays: 0 };
+  const ruleFor = (land, day) => (RULES[land.id] ? RULES[land.id](day) : NO_RULE);
+
   window.Games = {
     register(def) { games[def.id] = def; },
     get(id) { return games[id]; },
@@ -124,18 +167,24 @@
       if (last.length >= n && last.every(s => s.completed)) { Store.setOpened(land.id); return true; }
       return false;
     },
-    openRule,
+    openRule, RULES, pastOf,
     addDays,
     /* stato della terra con la regola, per l'area genitori.
-       'open' | 'now' (si apre alla prossima apertura della mappa) | 'tomorrow' | 'delayed' | 'wait' | 'adult' (chiusa a mano) */
+       'open' | 'now' (si apre alla prossima apertura della mappa) | 'tomorrow' | 'delayed' | 'wait' | 'adult' (chiusa a mano)
+       e, per le terre con la conferma: 'ready' (pronta, decide l'adulto) | 'ask' (rete di sicurezza: "Decidete voi") */
     openStatus(land) {
       const st = Store.openedState(land.id);
       if (st === true) return { kind: 'open' };
       const today = Store.today(), played = Store.playedToday() > 0;
       const day = played ? addDays(today, 1) : today;          // il prossimo giorno in cui può aprirsi
       const delay = Store.openDelay(land.id);
-      const rule = openRule(day);
+      const rule = ruleFor(land, day);
       if (st === false) return { kind: 'adult', rule, day };
+      if (land.opensWhen === 'confirm') {
+        // confermata: si apre alla prima mappa del giorno, anche se nel frattempo i dati sono cambiati (ha deciso l'adulto)
+        if (Store.openOk(land.id)) return { kind: played ? 'tomorrow' : 'now', rule, day };
+        return { kind: rule.ok ? 'ready' : rule.askAdult ? 'ask' : 'wait', rule, day };
+      }
       if (delay && delay > day) return { kind: 'delayed', rule, day, delay };
       if (!rule.ok) return { kind: 'wait', rule, day };
       return { kind: played ? 'tomorrow' : 'now', rule, day };
@@ -146,10 +195,14 @@
       if (Store.profile() !== 'verde' || Store.playedToday() > 0) return [];
       const today = Store.today();
       return LANDS.filter(l => l.opensWhen && Games.get(l.game) && Store.openedState(l.id) === undefined).filter(l => {
-        const delay = Store.openDelay(l.id);
-        if (delay && delay > today) return false;
-        if (!openRule(today).ok) return false;
+        if (l.opensWhen === 'confirm') { if (!Store.openOk(l.id)) return false; }
+        else {
+          const delay = Store.openDelay(l.id);
+          if (delay && delay > today) return false;
+          if (!ruleFor(l, today).ok) return false;
+        }
         Store.setOpened(l.id, true);
+        if (Store.openOk(l.id)) Store.setOpenOk(l.id, false);
         Store.setReveal(l.id, 'pending');
         return true;
       });
