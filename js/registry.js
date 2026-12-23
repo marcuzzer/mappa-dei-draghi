@@ -118,7 +118,7 @@
     const p3 = ponte.filter(s => s.completed && s.level >= 3).length, v6 = vul.filter(s => s.completed && s.level >= 6).length;
     const blamed = vul.slice(-3).some(s => s.blame === 'si');
     const checks = {
-      date: { ok: asOf >= BOSCO_FROM, label: 'Non prima di sabato 16 gennaio (dopo le feste e i primi giorni di scuola)', info: '' },
+      date: { ok: asOf >= BOSCO_FROM, label: 'Non prima di sabato 16 gennaio (dopo le feste)', info: '' },
       days10: { ok: since >= 10, label: 'Almeno 10 giorni di gioco dalla prima partita al ponte', info: ponte.length ? since + ' giorni' : 'ponte non ancora giocato' },
       steady: { ok: last3.length >= 3 && inLast3.every(s => s.completed && !s.easyAccepted && !s.exitAfterFail) && !dropped,
         label: 'Ultimi 3 giorni di gioco: partite finite, nessuna "ultima facile", nessuna uscita dopo un errore, nessun livello sceso', info: dropped ? 'un livello è sceso' : '' },
