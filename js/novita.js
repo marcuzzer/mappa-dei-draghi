@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '22/12/2026, sera 4';
+  const VERSION = '23/12/2026';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -17,6 +17,11 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '23/12', title: 'Mai una situazione impossibile',
+      short: 'Vulcano e ponte controllano da soli che ogni stampo e ogni percorso si possano risolvere. Per il bambino non cambia niente: con i posti di oggi non era mai successo.',
+      text: '1) Vulcano: prima di proporre uno stampo con una lava controlla che ci sia almeno una tacca giusta della leva, altrimenti ne sceglie un altro; se un giorno non restasse niente, usa una scelta sicura e lo segna nei dati della partita. Una prova automatica passa tutte le scelte dei livelli 1-10. 2) Ponte: ricontrolla ogni percorso prima di proporlo; se un livello restasse senza percorsi usa quelli del livello 1 invece di bloccarsi. 3) Drago: non serve, ogni richiesta (drago sveglio, stalattite) si risolve alzando il dito. 4) Da oggi è una regola per tutti i giochi, anche quelli nuovi.'
+    },
     {
       date: '22/12, sera', title: 'Novità più corte da leggere',
       short: 'Ogni novità mostra il titolo, una frase e i bottoni "Prova"; il resto è in "Tutti i dettagli". Quando dite di averne provata una, passa in "Già provate", in fondo a questo riquadro, chiusa.',
