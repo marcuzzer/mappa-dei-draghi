@@ -57,6 +57,11 @@
     }).join('');
   }
 
+  /* interruttori propri di un gioco (options: [{ key, label, text }]): valgono dalla partita dopo */
+  const optionsOf = (def, g) => (def.options || []).map(o => `<div class="row" style="align-items:flex-start;flex-wrap:nowrap">
+      <label class="switch" style="flex:none"><input type="checkbox" data-gameopt="${def.id}.${o.key}" ${g[o.key] ? 'checked' : ''}><span class="slider"></span></label>
+      <div style="flex:1"><div>${o.label}</div><div class="muted" style="font-size:14px">${o.text}</div></div></div>`).join('');
+
   function gameSection(def) {
     const g = Store.game(def.id);
     const sessions = g.sessions.slice().reverse();
@@ -70,6 +75,7 @@
       <ul style="margin:12px 0 0 20px">${def.guide.map(x => `<li>${x}</li>`).join('')}</ul>
       <div class="row" style="margin-top:16px"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
       <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
+      ${optionsOf(def, g)}
       <h2 style="font-size:17px">Partite</h2>
       ${sessions.length ? def.parentsTable(sessions.slice(0, 40), fmtDate) : '<p class="muted">Ancora nessuna partita.</p>'}
       ${fixSection(def)}`;
@@ -529,6 +535,9 @@
         render(container, onClose);
       });
     });
+    container.querySelectorAll('[data-gameopt]').forEach(cb => cb.addEventListener('change', () => {
+      const [gid, key] = cb.dataset.gameopt.split('.'); Store.game(gid)[key] = cb.checked; Store.save();
+    }));
     container.querySelectorAll('[data-auto]').forEach(cb => {
       cb.addEventListener('change', () => { Store.game(cb.dataset.auto).auto = cb.checked; Store.save(); });
     });
