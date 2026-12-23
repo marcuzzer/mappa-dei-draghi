@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '23/12/2026';
+  const VERSION = '23/12/2026, sera';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -17,6 +17,24 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '23/12, sera', title: 'Quarto gioco: il taxi del Sole e della Luna',
+      short: 'Pronto per la terra "Il bosco che cambia": il cucciolo porta a casa gli animali e, quando cambia il cielo, cambia la regola. Attenzione: resta nella nebbia, non prima del 16 gennaio e solo quando lo confermate voi.',
+      text: '1) Con il Sole gli animali hanno fame e conta il cibo che portano nello zainetto; con la Luna hanno sonno e conta quanto sono grandi: a ognuno il letto della sua misura. Lo stesso topo grande va in due case diverse. 2) Allena a cambiare regola quando cambia la situazione. Una partita sono 15 animali e 3 gemme, circa 2 minuti. 3) Se la casa è un\'altra, l\'animale resta in groppa e si tocca la pancia o sbadiglia. Al secondo errore la casa giusta si illumina, al terzo resta aperta solo quella. La gemma è sempre la stessa. 4) Nei livelli 1-4 il cambio lo chiama il bambino toccando il Sole o la Luna; dal 5 il cielo cambia anche da solo e prima si stiracchia; dal 7 una nuvola lo copre; dall\'8 a volte torna lo stesso cielo; il 9 mescola tutto. 5) Quando il bosco si può aprire lo dice l\'area genitori ("Pronto"): la nebbia si alza solo dopo la vostra conferma. 6) Le istruzioni, le frasi da dire e le note "Colpa al gioco?" e "Apposta?" sono nella sezione del gioco.',
+      try: [
+        { label: 'Bosco: la primissima partita', game: 'bosco', level: 1, firstTime: true, hint: 'È quella che vedrà la prima volta. Dopo la prima gemma toccate il Sole: provate a portare lo stesso topo dove andava prima.' },
+        { label: 'Livello 3: tre case', game: 'bosco', level: 3, set: { firstDone: true }, hint: 'Sul tronco aspettano due animali: toccate chi parte per primo.' },
+        { label: 'Livello 5: il cielo cambia da solo', game: 'bosco', level: 5, set: { firstDone: true }, hint: 'Il primo cambio lo chiamate voi. Gli altri arrivano da soli: il Sole o la Luna prima si stiracchia.' },
+        { label: 'Livello 7: la nuvola', game: 'bosco', level: 7, set: { firstDone: true }, hint: 'Se non ricordate il cielo, toccate la nuvola oppure la testa del drago grande.' },
+        { label: 'Copertine al posto delle misure', game: 'bosco', level: 3, set: { firstDone: true, covers: true }, hint: 'È la riserva se dice spesso "ci sta anche nel letto grande". Di notte conta la mantellina: pallini, righe o stelle.' },
+        { label: 'La nebbia del bosco si alza', reveal: 'bosco', go: 'map' }
+      ]
+    },
+    {
+      date: '23/12, sera', title: 'Al massimo un livello nuovo al giorno, in tutta la mappa',
+      short: 'Se in un giorno un gioco è già salito di livello, gli altri aspettano un giorno dopo. Vale per drago, vulcano, ponte e bosco.',
+      text: '1) La salita non si perde: resta in sospeso e scatta da sola all\'inizio di una partita di un altro giorno. Intanto quel gioco non scende. 2) Nel giorno in cui si apre una terra nuova non sale nessun livello: una novità alla volta. 3) Il bambino non vede niente di tutto questo.'
+    },
     {
       date: '23/12', title: 'Mai una situazione impossibile',
       short: 'Vulcano e ponte controllano da soli che ogni stampo e ogni percorso si possano risolvere. Per il bambino non cambia niente: con i posti di oggi non era mai successo.',
