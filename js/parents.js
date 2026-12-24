@@ -45,6 +45,11 @@
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, cancel));
     btn.addEventListener('contextmenu', e => e.preventDefault());
   }
+  /* accordion della pagina: dati e comandi restano visibili, le spiegazioni stanno chiuse finché non servono.
+     Quelli aperti restano aperti quando la pagina si ridisegna. */
+  const accOpen = new Set();
+  const accKey = k => String(k).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const acc = (key, label, inner, cls = 'acc') => `<details class="${cls}" data-acc="${accKey(key)}"${accOpen.has(key) ? ' open' : ''}><summary>${label}</summary><div class="accBody">${inner}</div></details>`;
   const noteLabel = v => (v === 'si' ? 'sì' : v === 'no' ? 'no' : '–');
 
   function variantSection() {
@@ -62,26 +67,61 @@
       <label class="switch" style="flex:none"><input type="checkbox" data-gameopt="${def.id}.${o.key}" ${g[o.key] ? 'checked' : ''}><span class="slider"></span></label>
       <div style="flex:1"><div>${o.label}</div><div class="muted" style="font-size:14px">${o.text}</div></div></div>`).join('');
 
+  const RECENT = 6;   // partite sempre visibili; le più vecchie stanno in un accordion
+  const T0 = '<div style="overflow-x:auto">', T1 = '</table></div>';
+  /* tabella di un gioco: le ultime partite, poi chiuse le più vecchie e la spiegazione delle colonne */
+  function sessionsBlock(id, sessions, tableOf) {
+    if (!sessions.length) return '<p class="muted">Ancora nessuna partita.</p>';
+    const html = tableOf(sessions.slice(0, RECENT)), old = sessions.slice(RECENT, 40);
+    const cut = html.lastIndexOf(T1) + T1.length;
+    const oldHtml = old.length ? tableOf(old) : '';
+    return `${html.slice(0, cut)}
+      ${old.length ? acc(id + ' vecchie', `Partite più vecchie (${old.length})`, oldHtml.slice(oldHtml.indexOf(T0), oldHtml.lastIndexOf(T1) + T1.length)) : ''}
+      ${acc(id + ' colonne', 'Che cosa vogliono dire le colonne', html.slice(cut))}`;
+  }
+
+  /* a che punto è il livello, in una riga */
+  function levelLine(g, keys) {
+    const i = keys.findIndex(k => String(k) === String(g.level)), next = keys[i + 1];
+    const day = d => d.slice(8) + '/' + d.slice(5, 7), out = [];
+    out.push(String(i + 1) === String(g.level) ? `<b>Livello ${g.level}</b> di ${keys.length}.` : `<b>Livello ${g.level}</b>${i >= 0 ? ` (${i + 1}º di ${keys.length})` : ''}.`);
+    if (g.lastUp) out.push(`Ultima salita: ${day(g.lastUp)}.`);
+    if (!g.auto) out.push('Il livello automatico è spento: lo cambiate solo voi.');
+    else if (g.riseHold && g.riseHold.level === g.level && next !== undefined) out.push(`Ha già meritato il ${next}, il ${day(g.riseHold.day)}: è in attesa, perché quel giorno era già salito un altro gioco o si era aperta una terra. Scatta un altro giorno, all'inizio di una partita.`);
+    return `<p class="levelLine">${out.join(' ')}</p>`;
+  }
+
+  /* un gioco: livello e partite sempre visibili; come funziona, livelli, colonne e correzioni negli accordion */
   function gameSection(def) {
     const g = Store.game(def.id);
     const sessions = g.sessions.slice().reverse();
     const keys = def.levelsFor ? def.levelsFor(Store.profile()) : Object.keys(def.levels);
     const levels = keys.map(n =>
       `<button data-level="${n}" class="${String(n) === String(g.level) ? 'on' : ''}">${n}</button>`).join('');
-    if (def.parentsTable) {
-      return `
-      <h2>${def.title}</h2>
-      <p class="muted">${def.skill}</p>
-      <ul style="margin:12px 0 0 20px">${def.guide.map(x => `<li>${x}</li>`).join('')}</ul>
-      <div class="row" style="margin-top:16px"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
+    const ul = items => `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
+    const isLevels = x => /^(Livelli|Salire e scendere):/.test(x);
+    const how = def.guide.filter(x => !isLevels(x)), lev = def.guide.filter(isLevels);
+    const inner = `
+      <div class="row"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
+      ${levelLine(g, keys)}
       <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
       ${optionsOf(def, g)}
-      <h2 style="font-size:17px">Partite</h2>
-      ${sessions.length ? def.parentsTable(sessions.slice(0, 40), fmtDate) : '<p class="muted">Ancora nessuna partita.</p>'}
+      ${acc(def.id + ' guida', 'Come funziona e cosa dire', ul(how))}
+      ${lev.length ? acc(def.id + ' livelli', 'Che cosa cambia a ogni livello', ul(lev)) : ''}
+      <h3>Partite${sessions.length ? ` (${sessions.length})` : ''}</h3>
+      ${sessionsBlock(def.id, sessions, list => (def.parentsTable ? def.parentsTable(list, fmtDate) : dragonTable(def, sessions, list)))}
       ${fixSection(def)}`;
-    }
+    // la versione di un gioco che adesso non è sulla mappa sta tutta in un accordion
+    const land = Games.landOf(def.id);
+    if (land && Games.forLand(land) !== def.id) return `<h2>${def.title}</h2>${acc(def.id + ' tutto', 'Non è sulla mappa: livello, istruzioni e partite', inner)}`;
+    return `<h2>${def.title}</h2>
+      <p class="muted">${def.skill}</p>${inner}`;
+  }
+
+  /* la tabella del drago (gli altri giochi hanno la loro, parentsTable) */
+  function dragonTable(def, sessions, list) {
     const hasStal = sessions.some(s => s.stalWalk !== undefined);
-    const rows = sessions.slice(0, 40).map(s => `<tr>
+    const rows = list.map(s => `<tr>
         <td>${fmtDate(s.date)}</td><td>${s.level}</td><td>${s.gems}${s.completed ? '' : ' (uscito)'}</td>
         <td>${s.awakes}</td><td>${val(s, 'stopWarn')}</td><td>${val(s, 'stopAwake')}</td><td>${s.caughtWalk === undefined ? s.caught : s.caughtWalk}</td><td>${val(s, 'idle')}</td>
         <td>${bar(s)}</td>
@@ -91,14 +131,7 @@
         <td>${s.stirs ? s.stirStops + '/' + s.stirs : '-'}</td>
         ${hasStal ? `<td>${s.stalWalk ? s.stalOk + '/' + s.stalWalk : '-'}</td>` : ''}
         <td>${Math.round(s.seconds / 60 * 10) / 10} min</td></tr>`).join('');
-    return `
-      <h2>${def.title}</h2>
-      <p class="muted">${def.skill}</p>
-      <ul style="margin:12px 0 0 20px">${def.guide.map(x => `<li>${x}</li>`).join('')}</ul>
-      <div class="row" style="margin-top:16px"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
-      <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
-      <h2 style="font-size:17px">Partite</h2>
-      ${sessions.length ? `<div style="overflow-x:auto"><table>
+    return `<div style="overflow-x:auto"><table>
         <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Risvegli</th><th>Al preavviso</th><th>In tempo</th><th>Visto camminando</th><th>Non camminava</th><th>Andamento</th><th>Ritocchi</th><th>Apposta?</th>${hasStal ? '<th>Arrabbiato?</th>' : ''}<th>Falsi allarmi</th>${hasStal ? '<th>Stalattite</th>' : ''}<th>Durata</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
         <p class="muted" style="margin-top:12px;font-size:14px">
@@ -112,9 +145,7 @@
         <b>Non camminava</b>: quando il drago ha smesso di russare il cucciolo era già fermo. Non vuol dire distrazione.
         <b>Andamento</b>: le stesse quattro voci in proporzione: ${KINDS.map(x => `<span class="dot" style="background:${x.color}"></span>${x.label.toLowerCase()}`).join(', ')}. Conta come cambiano nel tempo, non la singola partita.
         <b>Falsi allarmi</b> (dal livello 5): volte in cui si è fermato, su quelle in cui il drago si è mosso nel sonno. Fermarsi lì non è un errore.${hasStal ? `
-        <b>Stalattite</b> (dal livello 7): volte in cui era fermo quando è caduta, su quelle in cui ha cominciato a tremare mentre camminava.` : ''}</p>`
-        : '<p class="muted">Ancora nessuna partita.</p>'}
-      ${fixSection(def)}`;
+        <b>Stalattite</b> (dal livello 7): volte in cui era fermo quando è caduta, su quelle in cui ha cominciato a tremare mentre camminava.` : ''}</p>`;
   }
 
   /* frasi per l'adulto sullo schermo dei giochi */
@@ -125,14 +156,14 @@
     const list = Games.all().filter(d => d.tips && d.tips.length && Games.landOf(d.id));
     return `<h2>Frasi per voi sullo schermo</h2>
       <div class="row"><div class="choice" data-tips><button data-on="1" class="${on ? 'on' : ''}">Accese</button><button data-on="0" class="${on ? '' : 'on'}">Spente</button></div></div>
-      <p class="muted" style="font-size:14px">Ogni tanto, in basso, una riga "Per voi:" vi suggerisce una frase da dire o una cosa da evitare. Compare solo quando il bambino non deve guardare il gioco: prima di premere play (sparisce al tocco), alla fine della partita, nella nanna. Mai durante la partita. Al massimo una per partita, e ognuna solo le prime volte. Se chiede cosa c'è scritto: «È un bigliettino per i grandi.» Tutte le frasi sono nelle istruzioni di ogni gioco.</p>
+      ${acc('frasi come', 'Quando compaiono', `<p>Ogni tanto, in basso, una riga "Per voi:" vi suggerisce una frase da dire o una cosa da evitare. Compare solo quando il bambino non deve guardare il gioco: prima di premere play (sparisce al tocco), alla fine della partita, nella nanna. Mai durante la partita. Al massimo una per partita, e ognuna solo le prime volte. Se chiede cosa c'è scritto: «È un bigliettino per i grandi.» Tutte le frasi sono nelle istruzioni di ogni gioco.</p>`)}
       ${list.map(d => {
         const seen = Store.game(d.id).tips || {};
-        return `<p style="margin-top:14px"><b>${esc(d.title)}: frase per frase</b>${on ? '' : ' <span class="muted">(adesso sono spente tutte, qui sopra)</span>'}</p>
-        ${d.tips.map(t => `<div class="row tipRow" style="align-items:flex-start;flex-wrap:nowrap">
+        const lit = d.tips.filter(t => Store.tipOn(d.id, t.key, t.def)).length;
+        return acc('frasi ' + d.id, `${esc(d.title)}: frasi accese <span data-tipcount="${d.id}">${lit}</span> su ${d.tips.length}${on ? '' : ' (adesso sono spente tutte, qui sopra)'}`, `${d.tips.map(t => `<div class="row tipRow" style="align-items:flex-start;flex-wrap:nowrap">
           <label class="switch" style="flex:none"><input type="checkbox" data-tipon="${d.id}.${t.key}" ${Store.tipOn(d.id, t.key, t.def) ? 'checked' : ''}><span class="slider"></span></label>
           <div style="flex:1"><div>${esc(t.text(lilla))}</div><div class="muted" style="font-size:14px">${esc(t.when)} Vista finora: ${Math.min(seen[t.key] || 0, t.max)} volte su ${t.max}.</div></div>
-          ${test ? `<button data-tiptry="${d.id}.${t.key}" style="flex:none">Prova</button>` : ''}</div>`).join('')}`;
+          ${test ? `<button data-tiptry="${d.id}.${t.key}" style="flex:none">Prova</button>` : ''}</div>`).join('')}`);
       }).join('')}
       ${list.length ? (test
         ? `<div class="row" style="margin-top:12px"><button class="primary tips-export">Esporta la configurazione nel profilo vero</button></div>
@@ -151,7 +182,7 @@
       <div class="row"><div class="choice" data-daylimit>${opts}</div>
       <span class="muted">Oggi: ${Store.playedToday()}${perLand ? ' (' + perLand + ')' : ''}</span></div>
       ${Store.profile() === 'lilla' && Store.get().dayLimit === undefined ? '<p class="muted" style="font-size:14px">Draghina: finché non scegliete un numero, 1 partita al giorno la prima settimana, poi 2.</p>' : ''}
-      <p class="muted" style="font-size:14px">Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: le terre dormono fino a domani, sul forziere compare il fiocco della sera della tana. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`;
+      ${acc('torce', 'Come funzionano le torce', `<p>Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: le terre dormono fino a domani, sul forziere compare il fiocco della sera della tana. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`)}`;
   }
 
   /* terre che si aprono solo dopo la conferma dell'adulto (bosco e torre): le parole che cambiano */
@@ -182,10 +213,10 @@
       btns += `<button data-opennow="${l.id}">Apri adesso</button>`;
     }
     return `<h2>${l.name}: quando si apre</h2>
-      <p class="muted">${lilla ? `Per la draghina non si apre da sol${o}: l${o} aprite voi, meglio non lo stesso giorno in cui l'ha scopert${o} il cucciolo.`
-        : `Non si apre mai da sol${o}. Quando i dati dicono che è il momento, qui compare "Pront${o}": confermate voi, in una settimana calma, e la nebbia si alza alla prima apertura della mappa di quel giorno, prima della prima partita. Se la settimana è agitata, aspettate: non succede niente. Al bambino non dite quando: se chiede, «La nebbia se ne va un giorno, quando ${the} è pront${o}.»`}</p>
       <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
-      ${st.kind !== 'open' && !lilla ? `<details style="margin-top:6px"><summary class="muted" style="font-size:14px">Le condizioni, per voi (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
+      ${acc('apre ' + l.id, 'Come funziona l\'apertura', `<p>${lilla ? `Per la draghina non si apre da sol${o}: l${o} aprite voi, meglio non lo stesso giorno in cui l'ha scopert${o} il cucciolo.`
+        : `Non si apre mai da sol${o}. Quando i dati dicono che è il momento, qui compare "Pront${o}": confermate voi, in una settimana calma, e la nebbia si alza alla prima apertura della mappa di quel giorno, prima della prima partita. Se la settimana è agitata, aspettate: non succede niente. Al bambino non dite quando: se chiede, «La nebbia se ne va un giorno, quando ${the} è pront${o}.»`}</p>`)}
+      ${st.kind !== 'open' && !lilla ? `<details class="acc" data-acc="condizioni ${l.id}"${accOpen.has('condizioni ' + l.id) ? ' open' : ''}><summary>Le condizioni (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
         <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
         <p class="muted" style="font-size:14px">Servono tutte. Se dopo 20 giorni di gioco ${from} mancano solo quelle su ponte e vulcano, qui compare "Decidete voi". "Apri adesso" apre subito, senza aspettare le condizioni.</p></details>` : ''}`;
   }
@@ -213,13 +244,13 @@
       btns += `<button class="primary" data-opennow="${l.id}">Apri adesso</button>`;
     }
     return `<h2>${l.name}: quando si apre</h2>
-      <p class="muted">${lilla ? 'Per la draghina il ponte non si apre da solo: lo aprite voi, meglio non lo stesso giorno in cui l\'ha scoperto il cucciolo.'
-        : 'Il ponte si apre da solo alla prima apertura della mappa di un giorno, prima di qualsiasi partita, quando il bambino gioca da almeno una settimana e le ultime partite sono andate in modo tranquillo e stabile. La nebbia si alza davanti a lui (circa 5 secondi). Non ditegli quando: se chiede, rispondete «La nebbia se ne va un giorno, quando il ponte è pronto.» Se quel giorno non va bene (feste, malattia, una giornata difficile), premete "Rimanda di un giorno".'}</p>
       <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
-      ${st.kind !== 'open' && !lilla ? `<details style="margin-top:6px"><summary class="muted" style="font-size:14px">Le condizioni, per voi (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
+      ${acc('apre ' + l.id, 'Come funziona l\'apertura', `<p>${lilla ? 'Per la draghina il ponte non si apre da solo: lo aprite voi, meglio non lo stesso giorno in cui l\'ha scoperto il cucciolo.'
+        : 'Il ponte si apre da solo alla prima apertura della mappa di un giorno, prima di qualsiasi partita, quando il bambino gioca da almeno una settimana e le ultime partite sono andate in modo tranquillo e stabile. La nebbia si alza davanti a lui (circa 5 secondi). Non ditegli quando: se chiede, rispondete «La nebbia se ne va un giorno, quando il ponte è pronto.» Se quel giorno non va bene (feste, malattia, una giornata difficile), premete "Rimanda di un giorno".'}</p>
+      <p>Con il ponte aperto, ogni gioco ha al massimo 2 partite al giorno (anche il drago): le torce restano quelle scelte qui sopra.</p>`)}
+      ${st.kind !== 'open' && !lilla ? `<details class="acc" data-acc="condizioni ${l.id}"${accOpen.has('condizioni ' + l.id) ? ' open' : ''}><summary>Le condizioni (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
         <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
-        <p class="muted" style="font-size:14px">Servono sempre le prime due; poi le quattro successive tutte insieme, oppure l'ultima. "Apri adesso" apre subito e, tornando alla mappa, il bambino vede la nebbia che si alza.</p></details>` : ''}
-      <p class="muted" style="font-size:14px">Con il ponte aperto, ogni gioco ha al massimo 2 partite al giorno (anche il drago): le torce restano quelle scelte qui sopra.</p>`;
+        <p class="muted" style="font-size:14px">Servono sempre le prime due; poi le quattro successive tutte insieme, oppure l'ultima. "Apri adesso" apre subito e, tornando alla mappa, il bambino vede la nebbia che si alza.</p></details>` : ''}`;
   }
 
   /* terre che si aprono dopo un'altra (il vulcano dopo il drago) */
@@ -229,9 +260,9 @@
       const open = Games.isOpen(l);
       const src = Games.LANDS.find(x => x.id === l.opensAfter.land);
       return `<h2>${l.name}: quando si apre</h2>
-        <p class="muted">Si apre da solo dopo ${l.opensAfter.games} partite di fila a "${src.name}" finite senza uscire a metà: prima il bambino collega la mappa al "ci riesco".</p>
         <div class="row"><strong>${open ? 'Aperto' : 'Ancora nella nebbia'}</strong>
-        <button data-open="${l.id}">${open ? 'Rimetti nella nebbia' : 'Apri adesso'}</button></div>`;
+        <button data-open="${l.id}">${open ? 'Rimetti nella nebbia' : 'Apri adesso'}</button></div>
+        ${acc('apre ' + l.id, 'Come funziona l\'apertura', `<p>Si apre da solo dopo ${l.opensAfter.games} partite di fila a "${src.name}" finite senza uscire a metà: prima il bambino collega la mappa al "ci riesco".</p>`)}`;
     }).join('');
   }
 
@@ -254,7 +285,6 @@
   /* novità delle ultime versioni: i bottoni "Prova" accendono il debug (se è spento), preparano il profilo di debug e portano alla scena.
      A piramide: titolo, una frase (short), i bottoni; il testo intero dentro "Tutti i dettagli".
      Le voci con provato (l'adulto ha detto di averle provate) vanno nell'accordion chiuso "Già provate". */
-  const newsOpen = new Set();   // accordion aperti, così restano aperti quando la pagina si ridisegna
   function newsSection() {
     const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     const first = t => { const m = t.match(/^.+?[.!?](?=\s+[A-ZÀ-ÚÈ«"(])/); return m ? m[0] : t; };
@@ -266,7 +296,7 @@
       return `${parts[0].match(/^\d+\)/) ? '' : `<p>${esc(parts[0])}</p>`}<ol>${parts.filter(p => /^\d+\)/.test(p))
         .map(p => `<li>${esc(p.replace(/^\d+\)\s*/, ''))}</li>`).join('')}</ol>`;
     };
-    const det = (key, label, inner, cls = '') => `<details class="${cls}" data-acc="${esc(key)}"${newsOpen.has(key) ? ' open' : ''}><summary>${label}</summary>${inner}</details>`;
+    const det = (key, label, inner, cls = '') => acc(key, label, inner, cls);
     const item = (n, i) => {
       const short = n.short || (n.text.length <= 240 ? n.text : first(n.text));
       const rest = n.short ? n.text : n.text.slice(short.length).trim();
@@ -299,7 +329,7 @@
       ${test ? `<p class="muted">In debug la draghina c'è se è attiva nei profili veri (o dopo "Prova: Apri la casetta").</p>
         <div class="row"><label><input type="checkbox" class="test-two" ${Store.twoPlayers() ? 'checked' : ''} ${Store.lillaOn() ? 'disabled' : ''}> Due giocatori in debug</label></div>`
         : `<div class="row"><label><input type="checkbox" class="lilla-on" ${Store.lillaOn() ? 'checked' : ''}> Attiva la draghina lilla (secondo giocatore)</label></div>`}
-      <p class="muted" style="font-size:14px">Con la draghina attiva, aprendo l'app si vede la casetta: il papà drago in mezzo, il cucciolo verde a sinistra, la draghina a destra. Chi ha ancora partite oggi è sveglio: il bambino tocca il suo drago e si va alla mappa. Sulla mappa, la faccina in alto a sinistra riporta alla casetta senza spendere partite. Chi ha finito le partite di oggi dorme sotto l'ala del papà. Ognuno ha gemme, livelli, partite e torce suoi. Per la draghina il vulcano resta nella nebbia e la tana, per ora, è solo del cucciolo. Spegnendo la draghina i suoi dati restano salvati.</p>
+      ${acc('giocatori', 'Come funziona con due giocatori', `<p>Con la draghina attiva, aprendo l'app si vede la casetta: il papà drago in mezzo, il cucciolo verde a sinistra, la draghina a destra. Chi ha ancora partite oggi è sveglio: il bambino tocca il suo drago e si va alla mappa. Sulla mappa, la faccina in alto a sinistra riporta alla casetta senza spendere partite. Chi ha finito le partite di oggi dorme sotto l'ala del papà. Ognuno ha gemme, livelli, partite e torce suoi. Per la draghina il vulcano resta nella nebbia e la tana, per ora, è solo del cucciolo. Spegnendo la draghina i suoi dati restano salvati.</p>`)}
       <p style="font-size:15px"><b>Chi gioca lo decide l'adulto, a voce, prima di dare l'iPad. Ognuno ha le sue torce: non si cedono e non si confrontano. Ognuno gioca col suo drago. La draghina gioca sempre con un adulto accanto.</b></p>
       ${two ? `<div class="row"><strong>Profilo che state guardando</strong><div class="choice" data-profile>${['verde', 'lilla'].map(q =>
         `<button data-p="${q}" class="${q === p ? 'on' : ''}">${face(q)} ${NAME[q]}</button>`).join('')}</div></div>
@@ -312,10 +342,10 @@
     const recent = Store.game(def.id).sessions.slice(-6).reverse();
     if (!recent.length) return '';
     const other = Store.profile() === 'lilla' ? 'del cucciolo' : 'della draghina';
-    return `<h2 style="font-size:17px">Partita sul profilo sbagliato?</h2>
+    return acc(def.id + ' profilo', 'Partita sul profilo sbagliato?', `
       <p class="muted" style="font-size:14px">"Era ${other}": la partita passa all'altro profilo, con la sua torcia e le sue gemme (qui le gemme restano: non si tolgono a nessuno). "Non conta": se era di oggi, la torcia torna accesa. Se per quella partita il livello è cambiato, rimettetelo qui sopra.</p>
       <table><tbody>${recent.map(s => `<tr><td>${fmtDate(s.date)}</td><td>${s.gems} gemme${s.completed ? '' : ' (uscito)'}${s.moved ? ' (spostata qui)' : ''}</td>
-        <td>${s.ignored ? 'non conta' : `<button data-move="${def.id}" data-date="${s.date}">Era ${other}</button> <button data-ignore="${def.id}" data-date="${s.date}">Non conta</button>`}</td></tr>`).join('')}</tbody></table>`;
+        <td>${s.ignored ? 'non conta' : `<button data-move="${def.id}" data-date="${s.date}">Era ${other}</button> <button data-ignore="${def.id}" data-date="${s.date}">Non conta</button>`}</td></tr>`).join('')}</tbody></table>`);
   }
 
   /* la tana: oggetto in costruzione, frasi per l'adulto, oggetti, prima volta, mattine viste, visite */
@@ -362,7 +392,7 @@
     const vRows = visits.slice(-12).reverse().map(v => `<tr><td>${fmtDate(v.date)}</td><td>${v.seconds} s</td><td>${v.beforePlay ? 'prima di giocare' : 'dopo aver giocato'}${v.afterScene ? ' (subito dopo una scena)' : ''}${v.goodnight ? ', buonanotte' : v.night ? ', di notte' : ''}</td></tr>`).join('');
     const objs = t.objects.map(o => `<li><b>${Tana.OBJECTS[o.type].name}</b>${o.round ? ' (giro ' + (o.round + 1) + ')' : ''}, ${o.v === 2 ? `finita il ${fmtD(o.date)}, in ${days(o.start, o.date)} giorni (pezzi: ${o.pieces.map(p => fmtD(p.date)).join(', ')})` : `${fmtD(o.date)}, 10 gemme`}. <span class="muted">${Tana.OBJECTS[o.type].story}</span></li>`).join('');
     return `<h2>La tana del cucciolo${test ? ' (debug)' : ''}</h2>
-      <p class="muted">Le gemme sono il diario del viaggio: il cucciolo le incastona negli oggetti del mito greco. Ogni oggetto ha 5 pezzi da 10 gemme: ogni sera, quando le torce sono finite, il cucciolo raccoglie le gemme del prato a decine e ogni decina diventa un pezzo con una nota nuova; il quinto pezzo finisce l'oggetto, che diventa d'oro e va appeso alla parete. Con 4 partite al giorno, circa un oggetto ogni 4-5 giorni. Il bambino non vede numeri: vede la sagoma che si riempie. Sul coperchio del forziere restano sempre almeno 24 gemme. Contano anche le gemme vinte oggi: sul coperchio ne restano 24, sul prato meno di 10. Al massimo 3 pezzi a sera (la chiusura resta breve); il quinto sempre da solo: se la raccolta ci arriverebbe, ci si ferma al quarto e il traguardo è la sera dopo. Di giorno non dite mai quanto manca e non collegate le partite al pezzo; «quante ne mancano?» è un segnale per fermarsi. Ogni sera la stessa chiusura: il bambino tocca il fiocco sul forziere, il cucciolo fa i pezzi pronti (o solo la buonanotte, 3 secondi), poi papà e cucciolo si addormentano. La scena della sera non si riapre; se salta, si vede la mattina dopo prima della prima partita. Di notte la tana si può visitare: dentro dormono e dopo un minuto il cucciolo riporta alla mappa.</p>
+      ${acc('tana come', 'Come funziona la tana', `<p>Le gemme sono il diario del viaggio: il cucciolo le incastona negli oggetti del mito greco. Ogni oggetto ha 5 pezzi da 10 gemme: ogni sera, quando le torce sono finite, il cucciolo raccoglie le gemme del prato a decine e ogni decina diventa un pezzo con una nota nuova; il quinto pezzo finisce l'oggetto, che diventa d'oro e va appeso alla parete. Con 4 partite al giorno, circa un oggetto ogni 4-5 giorni. Il bambino non vede numeri: vede la sagoma che si riempie. Sul coperchio del forziere restano sempre almeno 24 gemme. Contano anche le gemme vinte oggi: sul coperchio ne restano 24, sul prato meno di 10. Al massimo 3 pezzi a sera (la chiusura resta breve); il quinto sempre da solo: se la raccolta ci arriverebbe, ci si ferma al quarto e il traguardo è la sera dopo. Di giorno non dite mai quanto manca e non collegate le partite al pezzo; «quante ne mancano?» è un segnale per fermarsi. Ogni sera la stessa chiusura: il bambino tocca il fiocco sul forziere, il cucciolo fa i pezzi pronti (o solo la buonanotte, 3 secondi), poi papà e cucciolo si addormentano. La scena della sera non si riapre; se salta, si vede la mattina dopo prima della prima partita. Di notte la tana si può visitare: dentro dormono e dopo un minuto il cucciolo riporta alla mappa.</p>`)}
       ${t.firstSeen && !night ? `<div class="row"><button class="tana-close">Buonanotte: chiudi la giornata adesso</button></div>
       <p class="muted" style="font-size:14px">Per i giorni in cui non finisce le torce: le torce rimaste si spengono, la mappa diventa notte e sul forziere compare il fiocco della sera.</p>` : ''}
       ${say}
@@ -371,10 +401,10 @@
       <p class="say" style="background:#EEF5FF;border-color:#7FA8D8">${Store.tanaWhy()}</p>
       <p>Prima volta: <b>${first}</b>. Giorni con la scena: <b>${t.seenDays.length}</b> (dalla quarta la scena diventa breve, tranne il primo pezzo di un oggetto e il traguardo). Ultima scena: ${t.lastScene ? fmtDate(t.lastScene) : '-'}</p>
       ${prep}
-      ${objs ? `<h2 style="font-size:17px">Gli oggetti (una storia da raccontare durante la visita)</h2><ul style="margin-left:20px">${objs}</ul>` : ''}
-      <h2 style="font-size:17px">Visite alla tana</h2>
-      <p class="muted" style="font-size:14px">Dopo la prima volta, toccando la casetta il bambino entra nella tana: gli oggetti appesi suonano la loro voce, l'oggetto sul banco suona le note dei pezzi già fatti. Oggi: ${vToday.length}, ultimi 7 giorni: ${visits.length}. Se le visite diventano lunghe e capitano sempre prima di giocare, annotatelo: è un dato utile per decidere se aprire la tana solo dopo la prima partita.</p>
-      ${vRows ? `<table><thead><tr><th>Quando</th><th>Durata</th><th>Momento</th></tr></thead><tbody>${vRows}</tbody></table>` : ''}
+      ${objs ? acc('tana oggetti', `Gli oggetti finiti (${t.objects.length}), con una storia da raccontare durante la visita`, `<ul>${objs}</ul>`) : ''}
+      ${acc('tana visite', `Visite alla tana: oggi ${vToday.length}, ultimi 7 giorni ${visits.length}`, `
+      <p class="muted" style="font-size:14px">Dopo la prima volta, toccando la casetta il bambino entra nella tana: gli oggetti appesi suonano la loro voce, l'oggetto sul banco suona le note dei pezzi già fatti. Se le visite diventano lunghe e capitano sempre prima di giocare, annotatelo: è un dato utile per decidere se aprire la tana solo dopo la prima partita.</p>
+      ${vRows ? `<table><thead><tr><th>Quando</th><th>Durata</th><th>Momento</th></tr></thead><tbody>${vRows}</tbody></table>` : ''}`)}
       ${test ? `<div class="row"><button class="tana-four">Porta a 4 pezzi (debug)</button><button class="tana-redo">Rifai la prima volta (debug)</button><button class="tana-mornings">Segna 3 mattine viste (debug)</button></div>
         <p class="muted" style="font-size:14px">"Porta a 4 pezzi" aggiunge le gemme e i pezzi che servono: il prossimo pezzo è il traguardo. Con 3 mattine segnate, la scena successiva è quella breve.</p>` : ''}`;
   }
@@ -416,8 +446,8 @@
       ${variantSection()}
       ${openSection()}
       ${defs.map(gameSection).join('')}
-      <h2>Come proporre i giochi</h2>
-      <ul style="margin-left:20px">
+      <h2>Consigli per voi</h2>
+      ${acc('proporre', 'Come proporre i giochi', `<ul>
         <li>Lo propone l'adulto, a fianco, in un momento tranquillo. La prima volta si gioca insieme.</li>
         <li>Quante partite si decide prima, qui sopra. Quando le torce sono spente la mappa dorme fino a domani e non si rinegozia: "Dormono fino a domani. Domani li svegliamo insieme."</li>
         <li>Frasi che aiutano: "Shh... si sta svegliando" (sottovoce). "Ti sei fermato appena ha smesso di russare: l'hai ascoltato bene." "Ops, ti ha visto. Cosa guardi stavolta?"</li>
@@ -426,13 +456,12 @@
         <li>Se si fa vedere apposta per vedere cosa succede, non si corregge: si rilancia. "Volevi vedere cosa fa, e l'hai visto. Riesci a fermarti prima che apra l'occhio?"</li>
         <li>Quando smettere: dopo un errore dice "non mi piace" o si allontana, discute che il drago non l'ha visto, colpisce lo schermo. Si torna alla mappa senza insistere.</li>
         <li>Le gemme non si scambiano con oggetti o tempo davanti allo schermo: servono a raccontare ("fammi vedere il tesoro del cucciolo"). Una piccola festa a sorpresa ogni tanto va bene, senza annunciarla prima.</li>
-      </ul>
-      <h2>Il drago fuori dallo schermo</h2>
-      <ul style="margin-left:20px">
+      </ul>`)}
+      ${acc('fuori', 'Il drago fuori dallo schermo', `<ul>
         <li>"Il drago si sveglia" può diventare una parola per fermarsi. Prima come gioco in casa (un, due, tre, stella con il drago: l'adulto fa il drago, se vede muoversi si ricomincia dal via, senza inseguimenti), poi al parco, solo dopo in strada.</li>
         <li>Stessa frase e stessa posa del gioco, detta sempre allo stesso modo. Mai come rimprovero, mai quando è già arrabbiato.</li>
         <li>Non sostituisce la mano: in strada restano la mano e le regole di sempre.</li>
-      </ul>
+      </ul>`)}
       <h2>Dati</h2>
       <div class="row"><button class="primary share">Manda i dati</button><button class="export">Mostra i dati (JSON)</button><button class="restore">Ripristina il tesoro da un file</button><button class="danger reset">Azzera tutto</button></div>
       <input type="file" class="restore-file" accept=".json,application/json" style="display:none">
@@ -481,6 +510,8 @@
     container.querySelectorAll('[data-tipon]').forEach(c => c.addEventListener('change', () => {
       const [gid, key] = c.dataset.tipon.split('.');
       Store.setTipOn(gid, key, c.checked);
+      const n = container.querySelector(`[data-tipcount="${gid}"]`), d = Games.get(gid);
+      if (n && d) n.textContent = d.tips.filter(t => Store.tipOn(gid, t.key, t.def)).length;
     }));
     container.querySelectorAll('[data-tiptry]').forEach(b => b.addEventListener('click', () => {
       const [gid, key] = b.dataset.tiptry.split('.');
@@ -571,8 +602,8 @@
     const tTwo = container.querySelector('.test-two');
     if (tTwo) tTwo.addEventListener('change', () => { Store.debugTwo(tTwo.checked); rerender(); });
     container.querySelector('.share').addEventListener('click', () => shareData());
-    container.querySelectorAll('.news details[data-acc]').forEach(d => d.addEventListener('toggle', () => {
-      if (d.open) newsOpen.add(d.dataset.acc); else newsOpen.delete(d.dataset.acc);
+    container.querySelectorAll('details[data-acc]').forEach(d => d.addEventListener('toggle', () => {
+      if (d.open) accOpen.add(d.dataset.acc); else accOpen.delete(d.dataset.acc);
     }));
     container.querySelectorAll('[data-try]').forEach(b => b.addEventListener('click', () => {
       const [i, j] = b.dataset.try.split('.').map(Number);

@@ -72,6 +72,15 @@ html, body {
   min-width: 64px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   background: linear-gradient(to right, #CBBFE0 calc(var(--k, 0) * 100%), #fff 0);
 }
+/* accordion: le spiegazioni, chiuse finché non servono */
+.parents h3 { font-size: 17px; margin: 20px 0 8px; }
+.parents details.acc { border: 1px solid #E5DFD2; border-radius: 10px; background: #fff; margin: 8px 0; }
+.parents details.acc > summary { cursor: pointer; color: #2E5B8F; font-size: 16px; padding: 12px 14px; min-height: 48px; box-sizing: border-box; -webkit-user-select: none; user-select: none; }
+.parents details.acc > .accBody { padding: 0 16px 14px; }
+.parents details.acc > .accBody > :first-child { margin-top: 0; }
+.parents details.acc ul { margin: 0 0 0 20px; }
+.parents details.acc li + li { margin-top: 8px; }
+.parents .levelLine { margin: 4px 0 8px; }
 .parents .levels, .parents .choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .parents .levels button.on, .parents .choice button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .parents .bar { display: flex; width: 120px; height: 14px; border-radius: 7px; overflow: hidden; background: #F0EBE0; }

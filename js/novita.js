@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '23/12/2026, sera (2)';
+  const VERSION = '24/12/2026';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -17,6 +17,11 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '24/12', title: 'Area genitori più corta',
+      short: 'Le descrizioni dei giochi e le altre spiegazioni ora sono chiuse: si aprono toccandole. Livelli, partite e comandi restano sempre visibili. Per il bambino non cambia niente.',
+      text: '1) In ogni gioco trovate "Come funziona e cosa dire", "Che cosa cambia a ogni livello" e "Che cosa vogliono dire le colonne". 2) Sotto i bottoni del livello una riga dice a che punto è, quando è salito l\'ultima volta e se una salita è già meritata ma in attesa. 3) Si vedono le ultime 6 partite; le altre sono in "Partite più vecchie". 4) Anche tana, torce, frasi per voi, aperture delle terre e consigli hanno le spiegazioni chiuse. 5) Quello che aprite resta aperto finché non chiudete l\'app.'
+    },
     {
       date: '23/12, sera', title: 'Quinto gioco: la torre di Dedalo',
       short: 'Pronto per la terra "La torre dei piani": il bambino prepara la strada appendendo le stanze a un filo, poi fa partire il cucciolo. Attenzione: resta nella nebbia, si apre dopo il bosco e solo quando lo confermate voi.',
