@@ -13,6 +13,7 @@
 
   function openMap() {
     Store.refreshMode();   // la modalità prova scade da sola: si ricontrolla qui, mai a metà partita
+    Livelli.tidy();        // salite dei livelli aperte e mai giocate, regole cambiate
     // in due: chi ha finito le partite di oggi torna alla casetta a dormire
     // (il cucciolo prima passa dal forziere, se la sera della tana non è ancora fatta)
     if (Store.twoPlayers() && Store.dayOf(Store.profile()).night && !Store.eveningOpen(Store.profile())) { openHome(); return; }
@@ -45,12 +46,14 @@
   function openGame(id) {
     const def = Games.get(id);
     if (!def) return;
+    Livelli.tidy();
     show('game');
     def.mount(screens.game, { exit: openMap });
   }
 
   function openParents() {
     Store.refreshMode();
+    Livelli.tidy();
     ParentsScreen.render(screens.parents, openStart, { map: openMap, home: openHome, game: openGame });
     show('parents');
     screens.parents.scrollTop = 0;

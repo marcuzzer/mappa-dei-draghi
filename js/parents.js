@@ -80,15 +80,25 @@
       ${acc(id + ' colonne', 'Che cosa vogliono dire le colonne', html.slice(cut))}`;
   }
 
+  /* uguale per tutti i giochi: come cambia il livello (js/livelli.js) */
+  const AUTO_TEXT = 'Fa tutto da solo, non dovete scegliere niente. Il livello cambia all\'inizio di una partita, in silenzio. Al massimo un livello al giorno per gioco e due in tutta la mappa; una sola cosa nuova al giorno, alla prima partita di quel gioco, e nessuna dopo una giornata faticosa o quando si apre una terra. Se più giochi sono pronti, passa prima chi aspetta da più tempo. Dopo 4 giorni sullo stesso livello bastano due partite buone. Se due delle ultime tre partite finiscono male (uscita subito dopo un errore, o una vostra nota) torna un passo indietro, e poi risale con calma.';
+  /* perché una salita già meritata aspetta (js/livelli.js) */
+  const WAIT = {
+    gioco: 'questo gioco è salito da poco', mappa: 'oggi sono già saliti due giochi', nuova: 'oggi c\'è già una cosa nuova in un altro gioco',
+    terra: 'oggi si è aperta una terra', calma: 'l\'ultima volta è stata faticosa, prima un giorno tranquillo',
+    domani: 'le cose nuove arrivano alla prima partita di un altro giorno', fila: 'prima tocca a un gioco che aspetta da più tempo'
+  };
   /* a che punto è il livello, in una riga */
-  function levelLine(g, keys) {
-    const i = keys.findIndex(k => String(k) === String(g.level)), next = keys[i + 1];
+  function levelLine(id, g, keys) {
+    const i = keys.findIndex(k => String(k) === String(g.level)), up = Livelli.pending(id);
     const day = d => d.slice(8) + '/' + d.slice(5, 7), out = [];
     out.push(String(i + 1) === String(g.level) ? `<b>Livello ${g.level}</b> di ${keys.length}.` : `<b>Livello ${g.level}</b>${i >= 0 ? ` (${i + 1}º di ${keys.length})` : ''}.`);
     if (g.lastUp) out.push(`Ultima salita: ${day(g.lastUp)}.`);
     if (!g.auto) out.push('Il livello automatico è spento: lo cambiate solo voi.');
-    else if (g.riseHold && g.riseHold.level === g.level && next !== undefined) out.push(`Ha già meritato il ${next}, il ${day(g.riseHold.day)}: è in attesa, perché quel giorno era già salito un altro gioco o si era aperta una terra. Scatta un altro giorno, all'inizio di una partita.`);
-    return `<p class="levelLine">${out.join(' ')}</p>`;
+    else if (up && !up.why) out.push(`Alla prossima partita passa da solo al ${up.to}.`);
+    else if (up) out.push(`Il ${up.to} è già meritato e arriva da solo: ${WAIT[up.why]}.`);
+    else if (i >= 0 && i < keys.length - 1) out.push('Sale da solo quando è pronto.');
+    return `<p class="levelLine">${out.join(' ')}</p>${Livelli.notes(id).map(x => `<p class="levelNote">${x}</p>`).join('')}`;
   }
 
   /* un gioco: livello e partite sempre visibili; come funziona, livelli, colonne e correzioni negli accordion */
@@ -100,11 +110,12 @@
       `<button data-level="${n}" class="${String(n) === String(g.level) ? 'on' : ''}">${n}</button>`).join('');
     const ul = items => `<ul>${items.map(x => `<li>${x}</li>`).join('')}</ul>`;
     const isLevels = x => /^(Livelli|Salire e scendere):/.test(x);
-    const how = def.guide.filter(x => !isLevels(x)), lev = def.guide.filter(isLevels);
+    const how = def.guide.filter(x => !isLevels(x)), lev = [AUTO_TEXT].concat(def.guide.filter(isLevels));
     const inner = `
+      ${levelLine(def.id, g, keys)}
+      ${acc(def.id + ' mano', 'Cambiare il livello a mano (non serve: fa tutto da solo)', `
       <div class="row"><strong>Livello</strong><div class="levels" data-game="${def.id}">${levels}</div></div>
-      ${levelLine(g, keys)}
-      <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>
+      <div class="row"><label><input type="checkbox" data-auto="${def.id}" ${g.auto ? 'checked' : ''}> Livello automatico</label></div>`)}
       ${optionsOf(def, g)}
       ${acc(def.id + ' guida', 'Come funziona e cosa dire', ul(how))}
       ${lev.length ? acc(def.id + ' livelli', 'Che cosa cambia a ogni livello', ul(lev)) : ''}
@@ -498,7 +509,7 @@
     container.querySelectorAll('.levels').forEach(box => {
       box.addEventListener('click', e => {
         const b = e.target.closest('button'); if (!b) return;
-        const g = Store.game(box.dataset.game); const v = b.dataset.level; g.level = /^\d+$/.test(v) ? +v : v; Store.save();
+        const g = Store.game(box.dataset.game); const v = b.dataset.level, to = /^\d+$/.test(v) ? +v : v; if (to !== g.level) Livelli.manual(box.dataset.game, to);
         render(container, onClose);
       });
     });
@@ -620,7 +631,7 @@
       if (t.reveal) { Store.setProfile('verde'); Store.debugReveal(t.reveal); }
       if (t.game) {
         Store.setProfile('verde'); Store.debugFreshDay();
-        if (t.level) Store.game(t.game).level = t.level;
+        if (t.level) { const g = Store.game(t.game); g.level = t.level; delete g.riseHold; delete g.riseTrial; }
         if (t.set) Object.assign(Store.game(t.game), t.set);
         if (t.dayLimit) Store.get().dayLimit = t.dayLimit;
         if (t.firstTime) { const g = Store.game(t.game); g.sessions = []; g.firstDone = false; g.backGuided = false; }

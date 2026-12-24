@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '24/12/2026';
+  const VERSION = '24/12/2026, sera';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -18,9 +18,19 @@
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
     {
+      date: '24/12', title: 'I livelli fanno tutto da soli',
+      short: 'Nessun livello aspetta più una vostra scelta: il gioco sale, aspetta o torna un passo indietro da solo. Attenzione: il prossimo giorno in cui gioca al drago arriva la prima stalattite; prima di giocare dite «Oggi nella grotta c\'è la tua idea: cose che cadono dall\'alto.»',
+      text: '1) Una regola sola per tutti i giochi, anche per i livelli che verranno: due partite buone e si passa. 2) Al massimo un livello al giorno per gioco e due in tutta la mappa; una sola cosa nuova al giorno, alla prima partita di quel gioco. Se più giochi sono pronti passa prima chi aspetta da più tempo. 3) Se un livello resta fermo 4 giorni, bastano due partite buone. 4) Se due delle ultime tre partite finiscono male torna un passo indietro da solo, poi risale con calma. Dopo una giornata faticosa niente cose nuove. 5) Drago: i finti risvegli (si muove ma continua a russare) adesso ci sono in ogni partita del livello 5, e dal 7 qualche giorno dopo la stalattite. Il livello 6 non c\'è più: dal 5 si va al 7. La spinta indietro è sempre quella corta. 6) Il primo giorno le stalattiti sono tutte guidate: il gioco aspetta che stacchi il dito. 7) Vulcano: al livello 6 in ogni partita almeno una volta bisogna spostare la leva quando cambia la lava, e si sale quando comincia a prevederla. 8) I bottoni per cambiare il livello a mano ci sono ancora, chiusi: non servono.',
+      try: [
+        { label: 'Drago: la prima stalattite', game: 'drago', level: 7, set: { stalGuidedLeft: 2, stalDay: undefined, stirsOn: undefined, guidedLeft: 0, longSleepNext: true }, hint: 'È quella che vedrà alla prossima partita. Tenete premuto: quando la stalattite trema il gioco aspetta che stacchiate il dito.' },
+        { label: 'Drago 5: il finto risveglio', game: 'drago', level: 5, set: { guidedLeft: 0 }, hint: 'Dalla seconda gemma: il drago si muove ma continua a russare. Si può continuare a camminare.' },
+        { label: 'Drago 7, qualche giorno dopo', game: 'drago', level: 7, set: { stalGuidedLeft: 0, stalDay: '2026-01-01', tryStirs: true, guidedLeft: 0 }, hint: 'Due viaggi con la stalattite e uno con il finto risveglio.' }
+      ]
+    },
+    {
       date: '24/12', title: 'Area genitori più corta',
-      short: 'Le descrizioni dei giochi e le altre spiegazioni ora sono chiuse: si aprono toccandole. Livelli, partite e comandi restano sempre visibili. Per il bambino non cambia niente.',
-      text: '1) In ogni gioco trovate "Come funziona e cosa dire", "Che cosa cambia a ogni livello" e "Che cosa vogliono dire le colonne". 2) Sotto i bottoni del livello una riga dice a che punto è, quando è salito l\'ultima volta e se una salita è già meritata ma in attesa. 3) Si vedono le ultime 6 partite; le altre sono in "Partite più vecchie". 4) Anche tana, torce, frasi per voi, aperture delle terre e consigli hanno le spiegazioni chiuse. 5) Quello che aprite resta aperto finché non chiudete l\'app.'
+      short: 'Le descrizioni dei giochi e le altre spiegazioni ora sono chiuse: si aprono toccandole. Il livello e le ultime partite restano sempre visibili. Per il bambino non cambia niente.',
+      text: '1) In ogni gioco trovate "Come funziona e cosa dire", "Che cosa cambia a ogni livello" e "Che cosa vogliono dire le colonne". 2) Una riga dice a che punto è il livello, quando è salito l\'ultima volta e che cosa succede alla prossima partita. 3) Si vedono le ultime 6 partite; le altre sono in "Partite più vecchie". 4) Anche tana, torce, frasi per voi, aperture delle terre e consigli hanno le spiegazioni chiuse. 5) Quello che aprite resta aperto finché non chiudete l\'app.'
     },
     {
       date: '23/12, sera', title: 'Quinto gioco: la torre di Dedalo',
@@ -49,7 +59,7 @@
     },
     {
       date: '23/12, sera', title: 'Al massimo un livello nuovo al giorno, in tutta la mappa',
-      short: 'Se in un giorno un gioco è già salito di livello, gli altri aspettano un giorno dopo. Vale per drago, vulcano, ponte e bosco.',
+      short: 'Cambiata il 24/12, vedi «I livelli fanno tutto da soli». Se in un giorno un gioco è già salito di livello, gli altri aspettano un giorno dopo. Vale per drago, vulcano, ponte e bosco.',
       text: '1) La salita non si perde: resta in sospeso e scatta da sola all\'inizio di una partita di un altro giorno. Intanto quel gioco non scende. 2) Nel giorno in cui si apre una terra nuova non sale nessun livello: una novità alla volta. 3) Il bambino non vede niente di tutto questo.'
     },
     {

@@ -532,7 +532,7 @@
       const st = document.createElement('style'); st.id = 'css-torre'; st.textContent = CSS; document.head.appendChild(st);
     }
     const ds = Games.day(LAND);
-    if (!ds.asleep) settle(g);   // salire o scendere si decide qui, così contano le note dell'adulto sulle partite prima
+    if (!ds.asleep) settle(g);   // il livello si decide qui, da solo (js/livelli.js): così contano le note dell'adulto sulle partite prima
     let torches = '';
     if (ds.limit > 0) {
       const w = 44, x1 = 1162;
@@ -780,6 +780,7 @@
     if (!state || state.phase !== 'ready') return;
     hideTip(false);
     els.startBox.style.display = 'none';
+    Livelli.keep(ID);
     if (state.mix) { store().lastMix = state.mix; Store.save(); }
     state.node = 0;
     if (state.lastKind) later(() => { els.cub.classList.add('yawning'); Sound.cubYawn(); later(() => els.cub.classList.remove('yawning'), 1400); }, 400);
@@ -1367,6 +1368,7 @@
   function unmount() {
     rafs.forEach(cancelAnimationFrame); rafs = [];
     timers.forEach(clearTimeout); timers = [];
+    if (state && state.phase === 'ready') Livelli.giveBack(ID);   // uscito senza giocare: la salita aspetta
     if (root) root.remove();
     root = svg = els = state = null;
   }
@@ -1467,42 +1469,29 @@
   }
 
   /* ---------------- salire e scendere ----------------
-     Si decide all'inizio della partita dopo. Contano le partite finite senza "ultima facile", al livello di adesso, da quando c'è.
-     Su, 1-3: 2 partite di fila con al massimo 2 via per gemma e nessun pezzo tenuto fermo.
-     Su, 4-9: gemme 2 e 3 di due partite di fila, almeno 3 su 4 al primo via da solo; almeno 2 giorni di gioco sul livello.
-     Giù: due partite di fila con almeno 3 gemme su 4 accompagnate, oppure lasciate dopo uno stop. Una discesa al giorno.
+     Che cos'è una partita buona; quando si sale o si scende lo decide js/livelli.js.
+     Buona, 1-3: al massimo 2 via per gemma e nessun pezzo tenuto fermo. Dal 4: lo stesso, nelle gemme 2 e 3.
+     In più, dal 4: in due partite almeno 3 gemme su 4 (la seconda e la terza) al primo via da solo; almeno 2 giorni al livello.
+     Giù: due partite di fila con almeno 3 gemme su 4 accompagnate.
      "Suggerito?" sì: non conta per salire. "Apposta?" sì: non conta per niente. Una partita esclusa non interrompe la fila. */
   const sday = s => s.day || s.date.slice(0, 10);
   const mainGems = s => (s.perGem || []).filter(r => r.gem > 1 && ['primo', 'corretta', 'accompagnata'].includes(r.result));
   const atLevel = g => (g.sessions || []).filter(s => !s.ignored && s.level === g.level && s.date >= (g.levelFrom || ''));
-  function canRise(g) {
-    if (!LEVELS[g.level + 1]) return false;
-    const all = atLevel(g), two = all.filter(s => s.completed && !s.easyAccepted && s.hinted !== 'si' && s.onPurpose !== 'si').slice(-2);
-    if (two.length < 2) return false;
-    if (g.level <= 3) return two.every(s => (s.perGem || []).every(r => r.result === 'guidata' || (r.vias.length <= 2 && r.result !== 'accompagnata')));
-    return two.reduce((a, s) => a + mainGems(s).filter(r => r.result === 'primo').length, 0) >= 3 && new Set(all.map(sday)).size >= 2;
-  }
-  function mustDrop(g) {
-    if (g.level <= 1 || g.lastDown === Store.today()) return false;
-    const all = atLevel(g).filter(s => s.onPurpose !== 'si');
-    const left = all.slice(-2), done = all.filter(s => s.completed && !s.easyAccepted).slice(-2);
-    return (left.length === 2 && left.every(s => s.exitAfterFail)) ||
-      (done.length === 2 && done.reduce((a, s) => a + mainGems(s).filter(r => r.result === 'accompagnata').length, 0) >= 3);
-  }
-  function setLevel(g, to, how) {
-    const day = Store.today();
-    g.levelChange = { from: g.level, to, day, how };
-    g.level = to; g.levelAt = to; g.levelFrom = new Date().toISOString();
-    if (how === 'su') g.lastUp = day; else g.lastDown = day;
-    delete g.riseHold;
-  }
+  const count = (l, res) => l.reduce((a, s) => a + mainGems(s).filter(r => r.result === res).length, 0);
+  const RULES = {
+    list: Object.keys(LEVELS).map(Number), nuove: [3, 4, 6, 8, 9],
+    news: { 3: 'una stanza che non si può aprire', 4: 'una stanza aperta che non porta a niente', 6: 'una strada più lunga del filo', 8: 'Dedalo chiede due cose', 9: 'una stanza serve due volte' },
+    counts: s => !s.back,   // la partita più facile dopo una lunga pausa
+    valid: s => s.hinted !== 'si',
+    base: (s, lv) => (lv <= 3 ? s.perGem || [] : mainGems(s)).every(r => r.result === 'guidata' || (r.vias.length <= 2 && r.result !== 'accompagnata')),
+    days: lv => (lv >= 4 ? 2 : 1),
+    extra: (v, lv) => lv <= 3 || count(v.slice(-2), 'primo') >= 3,
+    drop(run) { const two = run.filter(s => s.completed && !s.easyAccepted).slice(-2); return two.length === 2 && count(two, 'accompagnata') >= 3; },
+    onMove(g, to) { g.levelAt = to; g.levelFrom = g.lvFrom; }
+  };
   function settle(g) {
-    if (g.levelAt !== g.level) { g.levelAt = g.level; g.levelFrom = new Date().toISOString(); delete g.riseHold; }   // cambiato dall'adulto: si riparte a contare
-    if (g.auto) {
-      if (LEVELS[g.level + 1] && Store.takeRise(ID)) setLevel(g, g.level + 1, 'su');   // salita rimasta in sospeso
-      else if (mustDrop(g)) setLevel(g, g.level - 1, 'giù');
-      else if (!g.riseHold && canRise(g)) { if (Store.riseAllowed()) setLevel(g, g.level + 1, 'su'); else Store.holdRise(ID); }
-    }
+    if (g.levelAt !== g.level) { g.levelAt = g.level; g.levelFrom = g.lvFrom = new Date().toISOString(); delete g.riseHold; }   // cambiato dall'adulto: si riparte a contare
+    Livelli.settle(ID);
     g.wood = nextWood(g);
     Store.save();
   }
@@ -1542,16 +1531,6 @@
   }
 
   /* ---------------- area genitori ---------------- */
-  const NEWS = { 3: 'una stanza che non si può aprire', 4: 'una stanza aperta che non porta a niente', 5: 'due stanze di troppo', 6: 'una strada più lunga del filo', 7: 'il filo ha quattro mollette', 8: 'Dedalo chiede due cose', 9: 'una stanza serve due volte' };
-  const daysFrom = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
-  function notices(g) {
-    const out = [], at = atLevel(g), ch = g.levelChange, today = Store.today();
-    if (NEWS[g.level] && at.length < 2 && ch && ch.how === 'su' && ch.to === g.level) out.push(`C'è una cosa nuova: ${NEWS[g.level]}. All'inizio il cucciolo si può fermare di più. Non diteglielo prima.`);
-    if (ch && ch.how === 'giù' && ch.to === g.level && daysFrom(ch.day, today) <= 2) out.push('Il gioco è tornato un passo più facile. È normale: non ditelo davanti a chi gioca.');
-    if (g.riseHold && g.riseHold.level === g.level) out.push('È pronto per il livello dopo: ci arriva da solo all\'inizio di una partita di un altro giorno (al massimo un livello nuovo al giorno in tutta la mappa).');
-    else if (LEVELS[g.level + 1] && new Set(at.filter(s => s.completed).map(sday)).size >= 4) out.push('È fermo qui da 4 giorni. Se si diverte, va bene così. Se si annoia, potete salire voi di uno, non davanti a chi gioca.');
-    return out;
-  }
   /* come leggere il primo via (testi del neuropsicologo) */
   function howToRead(g) {
     if (g.level < 5) return 'Sta imparando le regole: il primo via non dice ancora se pianifica.';
@@ -1572,8 +1551,7 @@
         <td>${stops.length ? stops.join(', ') : '–'}</td><td>${m.length ? m.reduce((a, r) => a + (r.changed || 0), 0) : '–'}</td>
         ${note('hinted')}${note('onPurpose')}<td>${Math.round(s.seconds / 60 * 10) / 10} min</td></tr>`;
     }).join('');
-    return `${notices(g).map(x => `<p style="margin:8px 0;padding:10px 14px;border-radius:10px;background:#FFF4D6;color:#3A2E4A"><b>Avviso.</b> ${x}</p>`).join('')}
-      <p style="margin:8px 0">${howToRead(g)}</p>
+    return `      <p style="margin:8px 0">${howToRead(g)}</p>
       <div style="overflow-x:auto"><table>
       <thead><tr><th>Quando</th><th>Liv.</th><th>Gemme</th><th>Al primo via, senza aiuto</th><th>Primo stop</th><th>Cambi prima del via</th><th>Suggerito?</th><th>Apposta?</th><th>Durata</th></tr></thead>
       <tbody>${rows}</tbody></table></div>
@@ -1613,12 +1591,12 @@
     id: ID,
     title: 'La torre di Dedalo',
     skill: 'Pensare prima di fare (pianificazione)',
-    levels: LEVELS,
+    levels: LEVELS, ladder: RULES,
     mount, unmount, parentsTable,
     tips: TIPS.map(t => ({ key: t.key, def: t.def !== false, at: t.at, max: t.max, when: t.when, try: t.try, text: lilla => t.text(W(lilla)) })),
     _debug: () => state,   // solo per i test automatici
     _checkLevels: checkLevels,
-    _engine: { FORMS, LEVELS, SAFE, FIRST, OBJS, TOP, walk, solve, orders, towerWhy, finishTower, makeTower, safeTower, parse, autoHelp, askSleep, nearest, canRise, mustDrop, settle, playLevel, nextWood, touch: p => { touch(p); if (state) endDrag(p); }, fast: n => { FAST = n; } },
+    _engine: { FORMS, LEVELS, SAFE, FIRST, OBJS, TOP, walk, solve, orders, towerWhy, finishTower, makeTower, safeTower, parse, autoHelp, askSleep, nearest, settle, playLevel, nextWood, RULES, touch: p => { touch(p); if (state) endDrag(p); }, fast: n => { FAST = n; } },
     guide: [
       `Dedalo, in cima alla torre, costruisce un drago di legno, e il cucciolo vuole salirci. Ogni stanza dà un oggetto, e molte hanno un guaio: la lanterna serve per il buio, la chiave per il lucchetto. Il bambino appende le stanze al filo nell'ordine che ha pensato, poi tocca il cucciolo per farlo partire. Allena a pensare prima di fare. Non si perde mai: se manca un oggetto il cucciolo si siede, il filo resta com'è e si può cambiare. La gemma è sempre la stessa, al primo viaggio o al quinto.`,
       `La prima volta scegliete un momento calmo e sedetevi accanto a lui, con le mani lontane dallo schermo. Non spiegate: si scopre toccando. Un tocco appende una stanza, un altro la stacca, senza limiti. Le stanze si possono anche trascinare dove vuole lui: se lo scopre lasciatelo fare, non mostrateglielo voi. Se sta fermo a guardare, sta pensando: contate in silenzio fino a dieci prima di parlare.`,
@@ -1629,9 +1607,9 @@
       `Se ci sono altri bambini, guardano solo se li invita chi sta giocando, e non suggeriscono le stanze. Nel concertino finale possono battere il tempo con le mani.`,
       `Il numero di partite si decide prima di cominciare. Prima dell'ultima: "Questa è l'ultima partita di oggi: poi il cucciolo va a nanna." Dopo la terza gemma c'è il concertino: l'ordine lo inventa lui e niente può andare male. Alla fine: "È finita. Domani la torre è ancora lì." Se esce subito dopo che il cucciolo si è fermato, il gioco offre una volta sola "un'ultima facile": una torre piccola e nuova, con una stanza già a posto. Se non la vuole, si torna alla mappa senza commenti, e della torre lasciata a metà non si parla.`,
       `Nella vita di tutti i giorni, senza fretta e mai come rimprovero: "Vogliamo uscire. Cosa serve prima delle scarpe?" Oppure, con due cose da fare: "Cosa facciamo prima, e cosa dopo?", e decide lui. Ogni tanto chiedete voi una mano, per davvero: "Non ci riesco. Mi aiuti?" Se si parla della pila del drago di legno: pile e prese vere si toccano solo con un adulto.`,
-      `Fermatevi con calma, senza spiegazioni, se colpisce lo schermo, tocca a raffica, fa ripartire tre volte lo stesso filo senza divertirsi o dà più volte la colpa al gioco o a voi. Se ne parla ancora ore dopo, o se succede in due giorni vicini, abbassate di un livello quando lui non vede. A fine partita potete segnare "Suggerito?" (non conta per salire) e "Apposta?" (non conta né per salire né per scendere).`,
+      `Fermatevi con calma, senza spiegazioni, se colpisce lo schermo, tocca a raffica, fa ripartire tre volte lo stesso filo senza divertirsi o dà più volte la colpa al gioco o a voi. Se due partite vicine finiscono subito dopo che il cucciolo si è fermato, il livello scende da solo. A fine partita potete segnare "Suggerito?" (non conta per salire) e "Apposta?" (non conta né per salire né per scendere).`,
       `Livelli: 1 due stanze, servono tutte e due; 2 tre stanze, un passo in più; 3 una stanza che non si può aprire; 4 una stanza aperta che non porta a niente; 5 due stanze danno la cosa che serve a Dedalo, ma una non si può raggiungere; 6 c'è anche una strada che arriva in cima, ma è più lunga del filo; 7 il filo ha quattro mollette, e una stanza fa tornare indietro; 8 Dedalo chiede due cose; 9 una stanza serve per tutte e due; 10 un misto dei livelli 4-9. Dal 3 la prima gemma è sempre facile.`,
-      `Salire e scendere: fino al 3 si sale dopo due partite di fila con al massimo 2 viaggi per gemma. Dal 4 devono riuscire al primo viaggio, senza aiuto, almeno 3 delle ultime 4 gemme che contano (la seconda e la terza di due partite), con almeno 2 giorni di gioco sul livello. Al massimo un livello nuovo al giorno in tutta la mappa. Si scende se in due partite di fila il drago ha dovuto aiutare in quasi tutte le gemme, o se due partite di fila finiscono subito dopo che il cucciolo si è fermato. Il cambio arriva all'inizio della partita dopo.`,
+      `Salire e scendere: fino al 3 si sale dopo due partite di fila con al massimo 2 viaggi per gemma. Dal 4 devono riuscire al primo viaggio, senza aiuto, almeno 3 delle ultime 4 gemme che contano (la seconda e la terza di due partite), con almeno 2 giorni di gioco sul livello. Si scende se in due partite di fila il drago ha dovuto aiutare in quasi tutte le gemme.`,
       `Frasi per voi sullo schermo (riga in basso "Per voi:"), una per partita, solo le prime volte; si accendono e si spengono tutte o una per una nella sezione "Frasi per voi sullo schermo". All'inizio sono accese solo «Questa è l'ultima partita di oggi» e quella sul contare fino a dieci. Se chiede cosa c'è scritto: «È un bigliettino per i grandi.»`
     ]
   });

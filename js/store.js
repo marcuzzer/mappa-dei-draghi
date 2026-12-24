@@ -351,23 +351,6 @@
       if (day) s.openDelay[landId] = day; else delete s.openDelay[landId];
       save();
     },
-    /* livelli: al massimo una salita al giorno in tutta la mappa, e nessuna nel giorno in cui si alza la nebbia su una
-       terra nuova (23/12/2026). Se in un gioco la salita è meritata ma oggi non si può, resta in sospeso (holdRise) e
-       scatta all'inizio della prima partita di quel gioco di un giorno dopo in cui si può (takeRise): non si perde.
-       Se nel frattempo il livello è cambiato, o il livello automatico è spento, il sospeso si cancella. */
-    riseAllowed() {
-      const s = load(), d = today();
-      return !Object.values(s.games).some(g => g.lastUp === d) && !Object.values(s.revealDay || {}).includes(d);
-    },
-    holdRise(id) { const g = game(id); g.riseHold = { level: g.level, day: today() }; save(); },
-    takeRise(id) {
-      const g = game(id), h = g.riseHold;
-      if (!h) return false;
-      if (!g.auto || h.level !== g.level) { delete g.riseHold; save(); return false; }
-      if (h.day === today() || !window.Store.riseAllowed()) return false;
-      delete g.riseHold; save();
-      return true;
-    },
     /* terre con la conferma dell'adulto (il bosco): confermata, si apre alla prima apertura della mappa del giorno */
     openOk(landId) { return !!(load().openOk || {})[landId]; },
     setOpenOk(landId, on) {

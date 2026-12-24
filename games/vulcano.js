@@ -509,12 +509,11 @@
     // ultima partita di oggi: l'ultima torcia accesa pulsa per tutta la partita
     if (lastKind === 'day') { const t = svg.querySelector(`.torch[data-i="${ds.done}"]`); if (t) t.classList.add('last'); }
 
-    if (!ds.asleep && LEVELS[g.level + 1] && Store.takeRise(ID)) setLevel(g, g.level + 1, 'su');   // salita rimasta in sospeso
+    if (!ds.asleep) Livelli.settle(ID);   // il livello si decide qui, da solo (js/livelli.js)
     // livello: da quando c'è (per contare i giorni a un livello) e il più alto raggiunto (fucina)
     if (g.levelAt !== g.level) {
       const manual = g.levelAt !== undefined;   // cambiato a mano dall'area genitori
       g.levelSince = manual ? Store.today() : (g.lastUp || Store.today());
-      if (manual) g.levelChange = { from: g.levelAt, to: g.level, day: Store.today(), how: 'adulto' };
       g.levelAt = g.level;
       Store.save();
     }
@@ -817,6 +816,7 @@
     if (!state || state.mode !== 'ready') return;
     hideTip(false);
     els.startBox.style.display = 'none';
+    Livelli.keep(ID);
     state.mode = 'aim';
     bubbling();
     newGem();
@@ -912,9 +912,14 @@
       }
       // gemma 3: resta la lava della gemma 2
     } else {
-      // livello 6: la gemma 1 sempre normale (una novità non arriva mai alla prima gemma);
-      // poi diversa dalla precedente, a caso, senza garanzia
-      state.lava = i === 0 ? 'n' : pickOr(lavasFor(state.mold), state.prevLava);
+      // livello 6: la gemma 1 sempre normale (una novità non arriva mai alla prima gemma); poi diversa dalla precedente.
+      // Dal 24/12/2026 almeno un cambio per partita obbliga a spostare la leva (la gemma è a caso); l'altro può anche non servire
+      if (i === 0) state.lava = 'n';
+      else {
+        if (!state.mustMove) state.mustMove = Math.random() < 0.5 ? 1 : 2;
+        const ok = lavasFor(state.mold), c = i === state.mustMove ? ok.filter(breaks) : [];
+        state.lava = pickOr(c.length ? c : ok, state.prevLava);
+      }
     }
     if (i > 0 && state.lava !== state.prevLava) state.change = 'lava';
   }
@@ -928,6 +933,20 @@
         giusta, fallback = volte in cui è servita la riserva, stale = gemme doppie in cui la tacca di prima resta
         giusta. Tutti e tre devono essere 0;
      3) la riserva stessa: da una combinazione impossibile ne fa una possibile. */
+  /* una partita di un giocatore perfetto, senza schermo: a ogni gemma la leva va alla tacca giusta più vicina (per le prove) */
+  function simGame(level) {
+    const saved = state, out = [];
+    try {
+      state = { cfg: level, gemIdx: 0, t: START_T, lava: 'n', mold: MOLDS.B.slice(), moldPos: null, plan: null, dbg: {}, m: {} };
+      for (let i = 0; i < GEMS_PER_GAME; i++) {
+        state.gemIdx = i; planGem();
+        const v = validFor(state.mold, state.lava);
+        state.t = v.slice().sort((a, b) => Math.abs(a - state.t) - Math.abs(b - state.t))[0];
+        out.push({ mold: state.mold.slice(), lava: state.lava, shots: [[state.t, 'in']] });
+      }
+    } finally { state = saved; }
+    return out;
+  }
   function checkLevels(reps = 30) {
     const LAVAS = ['n', 'd', 'f'];
     const cands = (k) => {   // [stampo, lava] che il livello k può proporre
@@ -1611,64 +1630,51 @@
     const since = g.levelSince || '';
     return g.sessions.filter(s => !s.ignored && s.level === g.level && sday(s) >= since);
   }
-  function setLevel(g, to, how) {
-    const today = Store.today();
-    g.levelChange = { from: g.level, to, day: today, how, at: new Date().toISOString() };
-    g.level = to; g.levelAt = to; g.levelSince = today; g.streak = 0;
-    if (how === 'su') g.lastUp = today; else g.lastDown = today;
-    if (to > (g.maxLevel || 0)) g.maxLevel = to;
-  }
-  /* un livello nuovo al giorno in tutta la mappa: se oggi è già salito un altro gioco, la salita scatta un altro giorno */
-  function riseOrHold(g) { if (Store.riseAllowed()) setLevel(g, g.level + 1, 'su'); else Store.holdRise(ID); }
-  /* Dal 6 si sale solo se: ha giocato al livello in almeno 2 giorni diversi (non serve se torna a un livello già
-     superato); le ultime 2 partite al livello sono finite, con al massimo 2 tiri per gemma e senza uscite dopo un
-     tiro non riuscito; al 7 prevede la lava in almeno metà dei cambi (almeno 4, contando all'indietro) e dalla
-     parte sbagliata al massimo uno ogni 4; all'8 il primo tiro entra in almeno metà delle gemme 2 e 3 delle
-     ultime 2 partite, e almeno una di queste aveva la lava cambiata. Al massimo un livello al giorno. Al 10 si resta. */
-  function canRise(g) {
-    const lv = g.level;
-    if (!LEVELS[lv + 1] || g.lastUp === Store.today()) return false;
-    const mine = atLevel(g), last2 = mine.slice(-2);
-    if (last2.length < 2 || !last2.every(s => s.completed && !s.exitAfterFail && typeof s.triesPerGem === 'number' && s.triesPerGem <= 2)) return false;
-    if (lv >= (g.maxLevel || 0) && new Set(mine.map(sday)).size < 2) return false;
-    if (lv === 7) {
-      let n = 0, ok = 0, wrong = 0;
-      for (let i = mine.length - 1; i >= 0 && n < 4; i--) { const f = foresee(mine[i].perGem); n += f.n; ok += f.ok; wrong += f.wrong; }
-      if (n < 4 || ok * 2 < n || wrong * 4 > n) return false;
+  /* cambi di lava che obbligavano a spostare la leva: la tacca dell'ultimo tiro della gemma prima non andava più bene.
+     Conta che il gioco li abbia proposti, anche se poi ha chiesto aiuto */
+  function forced(perGem) {
+    let n = 0;
+    for (let i = 1; i < (perGem || []).length; i++) {
+      const a = perGem[i], b = perGem[i - 1];
+      if (!b.shots || !b.shots.length || a.lava === b.lava || !sameMold(a.mold, b.mold)) continue;
+      if (!validFor(a.mold, a.lava).includes(b.shots[b.shots.length - 1][0])) n++;
     }
-    if (lv === 8) {
-      let n = 0, ok = 0, okLava = 0;
-      last2.forEach(s => { const f = firstIn(s.perGem); n += f.n; ok += f.ok; okLava += f.okLava; });
-      if (!n || ok * 2 < n || !okLava) return false;
-    }
-    return true;
+    return n;
   }
-  /* Fino al 5: sale dopo 2 partite di fila con al massimo 2 tiri per gemma e nessuna uscita dopo un tiro non
-     riuscito (al massimo una volta al giorno). Dal 6: vedi canRise.
-     Scende fino al 6: se la media supera 3 tiri per gemma o se è uscito subito dopo un tiro non riuscito.
-     Dal 7: dopo un'uscita dopo un tiro non riuscito, o dopo 2 partite di fila sopra 3 tiri per gemma; mai perché
-     non prevede; al massimo una volta al giorno. Sempre in silenzio, dalla partita dopo. */
-  function adapt(completed) {
-    const g = store();
-    if (!g.auto || g.level !== state.level) return;
-    const tries = triesPerGem(), lv = g.level, hard = (s) => typeof s.triesPerGem === 'number' && s.triesPerGem > 3;
-    if (lv <= 6) {
-      if (state.m.exitAfterFail || (tries !== null && tries > 3)) {
-        if (lv > 1) setLevel(g, lv - 1, 'giù'); else g.streak = 0;
-        Store.save(); return;
+  /* Che cos'è una partita buona; quando si sale o si scende lo decide js/livelli.js.
+     Buona: al massimo 2 tiri per gemma. Al 5 e al 6 conta solo se un cambio di lava obbligava a spostare la leva.
+     In più, per salire: al 6 (dal 24/12/2026) ha previsto la lava almeno una volta nelle ultime 2 partite; al 7 in almeno
+     metà dei cambi (almeno 4, contando all'indietro) e dalla parte sbagliata al massimo uno ogni 4; all'8 il primo tiro
+     entra in almeno metà delle gemme 2 e 3 delle ultime 2 partite, e almeno una di queste aveva la lava cambiata.
+     Dal 6 almeno 2 giorni al livello. Al 10 si resta.
+     Scende fino al 6 dopo una partita sopra i 3 tiri per gemma, dal 7 dopo 2 di fila; mai perché non prevede. */
+  const RULES = {
+    list: Object.keys(LEVELS).map(Number), nuove: [5, 7, 9],
+    news: { 5: 'la lava cambia una volta', 7: 'lo stampo è stretto: quando la lava cambia, il primo tiro spesso non entra', 9: 'una volta per partita cambiano lava e posto insieme' },
+    valid: (s, lv) => (lv !== 5 && lv !== 6) || forced(s.perGem) > 0,
+    base: s => typeof s.triesPerGem === 'number' && s.triesPerGem <= 2,
+    days: lv => (lv >= 6 ? 2 : 1),
+    extra(v, lv) {
+      const two = v.slice(-2);
+      if (lv === 6) return two.some(s => foresee(s.perGem).ok > 0);
+      if (lv === 7) {
+        let n = 0, ok = 0, wrong = 0;
+        for (let i = v.length - 1; i >= 0 && n < 4; i--) { const f = foresee(v[i].perGem); n += f.n; ok += f.ok; wrong += f.wrong; }
+        return n >= 4 && ok * 2 >= n && wrong * 4 <= n;
       }
-    } else if (g.lastDown !== Store.today()) {
-      const mine = atLevel(g), n = mine.length;
-      if (state.m.exitAfterFail || (n >= 2 && hard(mine[n - 1]) && hard(mine[n - 2]))) { setLevel(g, lv - 1, 'giù'); Store.save(); return; }
-    }
-    if (lv <= 5) {
-      if (completed && tries !== null && tries <= 2) {
-        g.streak = (g.streak || 0) + 1;
-        if (g.streak >= 2 && g.lastUp !== Store.today()) riseOrHold(g);
-      } else g.streak = 0;
-    } else if (completed && canRise(g)) riseOrHold(g);
-    Store.save();
-  }
+      if (lv === 8) {
+        let n = 0, ok = 0, okLava = 0;
+        two.forEach(s => { const f = firstIn(s.perGem); n += f.n; ok += f.ok; okLava += f.okLava; });
+        return n > 0 && ok * 2 >= n && okLava > 0;
+      }
+      return true;
+    },
+    drop(run, lv) {
+      const last = run.slice(lv <= 6 ? -1 : -2);
+      return last.length === (lv <= 6 ? 1 : 2) && last.every(s => typeof s.triesPerGem === 'number' && s.triesPerGem > 3);
+    },
+    onMove(g, to) { g.levelAt = to; g.levelSince = Store.today(); if (to > (g.maxLevel || 0)) g.maxLevel = to; }
+  };
 
   function logSession(completed) {
     if (!state || state.logged) return;
@@ -1708,38 +1714,21 @@
       ...(m.safeFallback ? { safeFallback: m.safeFallback } : {}),
       perGem: pg
     });
-    adapt(completed);
   }
 
   function unmount() {
     rafs.forEach(cancelAnimationFrame); rafs = [];
     timers.forEach(clearTimeout); timers = [];
     drag = null;
+    if (state && state.mode === 'ready') Livelli.giveBack(ID);   // uscito senza giocare: la salita aspetta
     if (root) root.remove();
     root = svg = els = state = null;
   }
 
   /* avvisi per l'adulto in cima alla sezione del vulcano */
-  const EXPECT = {
-    6: 'La lava cambia a ogni gemma, mai alla prima.',
-    7: 'Lo stampo è stretto: quando la lava cambia, il primo tiro spesso non entra.',
-    8: 'Lo stampo stretto cambia posto oppure cambia la lava: una cosa sola per gemma.',
-    9: 'Una volta per partita cambiano lava e posto insieme: prima il secchio, poi lo stampo.',
-    10: 'Ogni partita è una delle situazioni già viste.'
-  };
   function notices(fmtDay) {
     const g = store(), all = g.sessions.filter(s => !s.ignored), today = Store.today(), out = [];
-    const last = all[all.length - 1], ch = g.levelChange;
-    if (ch && ch.how === 'su' && ch.to === g.level && !all.some(s => s.level === g.level && (ch.at ? s.date > ch.at : sday(s) >= ch.day)))
-      out.push(`<b>Livello nuovo (${g.level}): alla prossima partita state vicini.</b> ${EXPECT[g.level] || ''} Non ditegli che è nuovo.${g.level >= 7 ? ' Non promettete gli oggetti del vulcano.' : ''}`);
-    if (ch && ch.how === 'giù' && ch.to === g.level && daysFrom(ch.day, today) <= 1)
-      out.push(`Il livello è sceso da ${ch.from} a ${ch.to} il ${fmtDay(ch.day)}. È normale: non ditelo a lui.`);
-    if (g.auto && (g.level === 7 || g.level === 8)) {
-      const days = new Set(atLevel(g).map(sday)).size;
-      if (days >= 4) out.push(`Da ${days} giorni di gioco al livello ${g.level}, e non sale da solo. Va bene così. Se lo vedete annoiato o sbaglia apposta, potete portarlo al livello ${g.level + 1} qui sotto (mai davanti a lui), fare una sola partita al giorno, oppure provare fuori dallo schermo il gioco del miele e dell'acqua.`);
-    }
-    const last3 = all.slice(-3);
-    if (last3.filter(s => s.blame === 'si').length >= 2) out.push('"Colpa al gioco" in 2 delle ultime 3 partite: valutate di scendere di un livello, in silenzio.');
+    const last = all[all.length - 1];
     if (last && last.adjAfterFail >= 2 && typeof last.avgPause === 'number' && last.avgPause < 2000)
       out.push('Nell\'ultima partita, dopo un tiro non riuscito, ha tirato di nuovo dopo meno di 2 secondi: può essere fretta o noia.');
     const last2 = all.slice(-2);
@@ -1791,11 +1780,11 @@
     id: ID,
     title: 'Il vulcano tranquillo',
     skill: 'Riprovare e aggiustare (flessibilità)',
-    levels: LEVELS,
+    levels: LEVELS, ladder: RULES,
     mount, unmount, parentsTable,
     _debug: () => state,   // solo per i test automatici
-    _calc: { foresee, firstIn, canRise, validFor, atLevel },
-    _checkLevels: checkLevels,   // prova "mai una situazione impossibile": deve dare ok: true
+    _calc: { foresee, firstIn, forced, validFor, atLevel },
+    _checkLevels: checkLevels, _simGame: simGame,   // prova "mai una situazione impossibile": deve dare ok: true
     guide: [
       'Il cucciolo vuole riempire uno stampo di lava: la leva decide quanto lontano arriva la palla (più alta, più lontano), la maniglia la fa partire. Il risultato dipende solo dalla leva, mai da come si tira la maniglia.',
       'Un tiro che non riesce lascia un sasso sulla riva e la leva resta dov\'era, con il pomo che si illumina finché il bambino non la tocca: servono per capire cosa cambiare. La gemma è uguale dopo uno o quattro tiri, e il bambino non vede mai un conteggio.',
@@ -1806,9 +1795,9 @@
       'Da evitare: "sei un campione", "sei bravissimo!", "dai, è facile!", "ormai per te è facile", "te l\'avevo detto", "guarda il colore, alzala!", dire la tacca giusta, contare i tiri ad alta voce, i confronti con altri bambini. Se dà la colpa al gioco o a voi, non dategli ragione ("il gioco ha imbrogliato") e non dategli torto ("no, hai sbagliato tu"): non discutete.',
       'Il numero di partite lo decidete voi prima di cominciare, non quando lui vuole smettere. Se esce subito dopo un tiro non riuscito, il gioco offre una volta "un\'ultima facile"; se rifiuta, si esce senza commenti.',
       'Il gioco serve davvero se "Quasi! Cosa cambio?" e "Com\'è…? Allora…" si dicono anche fuori dallo schermo, mai dopo un rimprovero: canestro, costruzioni, vestirsi ("Com\'è fuori? Allora cosa mettiamo?"). In cucina: miele e acqua su un vassoio inclinato, oppure miele freddo e miele tiepido: quale arriva più lontano? È la stessa causa della lava. Qui potete fare voi una previsione: "Io dico che arriva qui. E tu?", e se sbagliate: "Ho sbagliato io. Cosa cambio?" Altri bambini giocano solo se li invita lui: fanno il tifo, mai a turni sulla leva. Un ruolo per chi guarda: fare la voce di quello che scende nel secchio ("blob blob", "plic plic", "glu"), senza toccare lo schermo e senza dire la tacca.',
-      'Segnali per fermarsi: "imbroglia" o "non è giusto" detto due volte, colpi sullo schermo, tiri a raffica, "quasi" cercati apposta ridendo, tre tiri uguali per far arrivare il drago grande, il vulcano rifiutato il giorno dopo. Segnali di noia: partite sotto i 45 secondi, errori fatti ridendo, il vulcano scelto sempre per ultimo. Cosa fare: chiudere con il rituale e, in un altro momento, abbassare di un livello qui sotto, oppure fare una sola partita al giorno. Mai parlare di livelli davanti a lui.',
+      'Segnali per fermarsi: "imbroglia" o "non è giusto" detto due volte, colpi sullo schermo, tiri a raffica, "quasi" cercati apposta ridendo, tre tiri uguali per far arrivare il drago grande, il vulcano rifiutato il giorno dopo. Segnali di noia: partite sotto i 45 secondi, errori fatti ridendo, il vulcano scelto sempre per ultimo. Cosa fare: chiudere con il rituale e, il giorno dopo, fare una sola partita. Il livello scende da solo se serve; "Colpa al gioco" nella tabella lo aiuta ad accorgersene prima. Mai parlare di livelli davanti a lui.',
       'Livelli: 1 stampo grande; 2 stampo grande ma più lontano, si impara in che verso spostare la leva; 3 stampo piccolo; 4 lo stampo cambia posto; 5 la lava cambia una volta (si vede cosa scende dallo scivolo del vulcano nel secchio: grumi scuri, la lava diventa densa, rosso scuro, e va meno lontano; gocce gialle, fluida, va più lontano; un fiotto arancione, torna normale); 6 la lava cambia a ogni gemma, mai alla prima; 7 stampo stretto, una tacca sola: ogni cambio di lava va previsto; 8 lo stampo stretto cambia posto oppure cambia la lava, una cosa per gemma; 9 una volta per partita cambiano tutti e due, prima il secchio e poi lo stampo; 10 ogni partita è una delle situazioni dei livelli 4-9.',
-      'Salire e scendere: fino al 5 si sale dopo due partite di fila con al massimo 2 tiri per gemma. Dal 6 servono anche almeno 2 giorni di gioco su quel livello; per lasciare il 7 deve prevedere la lava almeno una volta su due, per lasciare l\'8 deve prendere al primo tiro almeno metà delle gemme in cui qualcosa cambia. Al massimo un livello al giorno; al 10 si resta. Fino al 6 si scende se servono più di 3 tiri per gemma o se esce dopo un tiro non riuscito; dal 7 dopo un\'uscita così o dopo due partite di fila sopra i 3 tiri per gemma, mai perché non prevede. Se resta fermo al 7 o all\'8 per 4 giorni non sale da solo: decidete voi (vedi l\'avviso qui sotto).',
+      'Salire e scendere: si sale dopo due partite di fila con al massimo 2 tiri per gemma; dal 5 contano quelle in cui un cambio di lava obbligava a spostare la leva. Dal 6 servono anche 2 giorni di gioco sul livello e, in più: al 6 aver previsto la lava almeno una volta nelle ultime 2 partite, al 7 almeno una volta su due, all\'8 prendere al primo tiro almeno metà delle gemme in cui qualcosa cambia. Fino al 6 si scende se servono più di 3 tiri per gemma, dal 7 dopo due partite così di fila; mai perché non prevede.',
       'La fucina di Efesto: con i livelli più alti mai raggiunti, nel vulcano compaiono una fucina con l\'incudine (7), un mantice (8), una campana (9) e un cagnolino d\'oro (10), e restano anche se il livello scende. Compaiono all\'inizio di una partita, senza festa. Non prometteteli mai come premio. Se chiede: "Chissà cosa ci fa Efesto."',
       'Frasi per voi sullo schermo (riga in basso "Per voi:"), una per partita, solo le prime volte; si accendono e si spengono tutte o una per una nella sezione "Frasi per voi sullo schermo". All\'inizio sono accese solo «Questa è l\'ultima partita di oggi» e quella sul primo tiro dopo un cambio nel secchio. Le frasi possibili: Prima di premere play, solo nella prima partita di vulcano del giorno: ai livelli 5-6 "Com\'è la lava?" (2 volte); ai livelli 6-9 il primo tiro dopo un cambio nel secchio spesso non entra, "Fa arrabbiare quando cambia" (3); poi silenzio quando scende qualcosa nel secchio (3); leva e maniglia le usa solo lui (2). Nell\'ultima partita: «Questa è l\'ultima partita di oggi» o «del vulcano» (3, non contano). A fine partita, fino ai bottoni: se ha previsto la lava ed è entrata «Hai guardato il secchio prima di tirare: per questo è entrata.» (3), altrimenti «Facciamo "aaah" anche noi, come il vulcano.» (3). Nella nanna (non conta): il vestirsi «Com\'è fuori? Allora cosa mettiamo?», poi il miele in cucina (2 e 2). Se chiede cosa c\'è scritto: «È un bigliettino per i grandi.»'
     ],

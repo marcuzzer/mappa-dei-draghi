@@ -240,6 +240,7 @@
     for (let i = sessions.length - 1; i >= 0 && sessions[i].level === level; i--) if (!sessions[i].ignored) out.push(sessions[i]);
     return out;
   }
+  /* le stesse regole di js/livelli.js su un elenco di partite, per le prove automatiche */
   function shouldRise(sessions, level) {
     const u = UP[level], all = streakAt(sessions, level), two = [];
     if (!u) return false;
@@ -248,8 +249,15 @@
       else if (s.easyAccepted || s.exitAfterFail) break;   // azzera la serie
       if (two.length === 2) break;
     }
-    if (two.length < 2 || !two.every(s => s.right >= 12)) return false;
+    if (two.length < 2 || !two.every(goodGame)) return false;
     if (new Set(all.filter(s => s.completed).map(s => s.day || s.date.slice(0, 10))).size < u.days) return false;
+    return upOk(two, level);
+  }
+  const goodGame = s => s.right >= 12;
+  /* il requisito in più del livello, sulle due partite insieme */
+  function upOk(two, level) {
+    const u = UP[level];
+    if (!u) return false;
     const sum = (k, f) => two.reduce((a, s) => a + (s[k] ? s[k][f] : 0), 0);
     if (u.ch && two.reduce((a, s) => a + s.changes, 0) < u.ch) return false;
     if (u.t && !(sum('afterTrue', 'n') > 0 && sum('afterTrue', 'ok') / sum('afterTrue', 'n') >= u.t - 1e-9)) return false;
@@ -712,7 +720,6 @@
   }
   const ease = k => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
   const again = (el, cls) => { el.classList.remove(cls); void el.getBBox(); el.classList.add(cls); };
-  const topLevel = () => Object.keys(LEVELS).length;
 
   /* varietà: novità con il numero di partite, mai nella prima partita a un livello nuovo (slittano alla successiva) */
   const PLACE_FROM = [[1, 'prato'], [3, 'cascata'], [7, 'funghi'], [11, 'spiaggia']], GUEST_FROM = [[5, 'asinello'], [9, 'volpina'], [13, 'riccio']];
@@ -733,7 +740,7 @@
       const st = document.createElement('style'); st.id = 'css-bosco'; st.textContent = CSS; document.head.appendChild(st);
     }
     const ds = Games.day(LAND);
-    if (!ds.asleep) levelAtStart(g);
+    if (!ds.asleep) Livelli.settle(ID);   // il livello si decide qui, da solo (js/livelli.js)
     const lilla = Store.profile() === 'lilla';
     const level = LEVELS[g.level] ? +g.level : 1;
     const cfg = LEVELS[level].mix ? pick(LEVELS[level].mix.filter(n => n !== g.lastCfg)) : level;
@@ -933,6 +940,7 @@
     if (!state || state.phase !== 'ready') return;
     hideTip(false);
     els.startBox.style.display = 'none';
+    Livelli.keep(ID);
     state.phase = 'intro';
     const g = store();
     g.lastClearing = clearingKey(state.run.c); g.lastSkies = [state.run.sky].concat(g.lastSkies || []).slice(0, 2); g.varP = state.plays;
@@ -1397,19 +1405,15 @@
   }
 
   /* ---------------- livello e misure ---------------- */
-  /* si sale e si scende sempre all'inizio di una partita o alla fine, mai a metà. Regole del neuropsicologo: vedi shouldRise e shouldDrop */
-  const rise = g => { g.level++; g.lastUp = Store.today(); g.lastChange = { how: 'su', to: g.level, day: g.lastUp }; Store.save(); };
-  function levelAtStart(g) {
-    if (!g.auto) return;
-    if (+g.level < topLevel() && Store.takeRise(ID)) { rise(g); return; }
-    if (g.riseHold || g.lastDown === Store.today() || !shouldDrop(g.sessions || [], +g.level)) return;
-    g.level--; g.lastDown = Store.today(); g.lastChange = { how: 'giù', to: g.level, day: g.lastDown }; Store.save();
-  }
-  function adapt() {
-    const g = store();
-    if (!g.auto || g.riseHold || +g.level >= topLevel() || !shouldRise(g.sessions, +g.level)) return;
-    if (Store.riseAllowed() && g.lastDown !== Store.today()) rise(g); else Store.holdRise(ID);   // un livello nuovo al giorno in tutta la mappa
-  }
+  /* Che cos'è una partita buona; quando si sale o si scende lo decide js/livelli.js. Buona: almeno 12 giuste su 15.
+     In più, per salire, quello che chiede UP (vedi upOk); si scende con shouldDrop */
+  const RULES = {
+    list: Object.keys(LEVELS).map(Number), nuove: [5, 7, 8],
+    news: { 5: 'il cielo cambia anche da solo', 7: 'la nuvola', 8: 'a volte torna lo stesso cielo' },
+    base: goodGame, days: lv => (UP[lv] || {}).days || 1,
+    extra: (v, lv) => upOk(v.slice(-2), lv),
+    drop: (run, lv) => shouldDrop(run, lv)
+  };
   function logSession(completed) {
     if (!state || state.logged) return;
     const R = state.run, hist = R.hist.slice();
@@ -1427,11 +1431,11 @@
       clearing: R.c.map(x => x.f + '-' + x.k), changesLog: R.changes.map(x => ({ dopo: x.after, chi: x.how, cielo: x.sky, stesso: x.back || undefined, dopoErr: x.err || undefined })),
       choices: hist.map(code).concat(unfinished)
     }));
-    if (completed) adapt();
   }
   function unmount() {
     rafs.forEach(cancelAnimationFrame); rafs = [];
     timers.forEach(clearTimeout); timers = [];
+    if (state && state.phase === 'ready') Livelli.giveBack(ID);   // uscito senza giocare: la salita aspetta
     if (root) root.remove();
     root = svg = els = state = null;
   }
@@ -1439,18 +1443,10 @@
   /* ---------------- area genitori ---------------- */
   const fmtDay = d => d.slice(8, 10) + '/' + d.slice(5, 7);
   const dayOf = s => s.day || s.date.slice(0, 10);
-  const daysFrom = (a, b) => Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 86400000);
-  const NEWS = { 3: 'la terza casa', 5: 'il cielo cambia anche da solo', 7: 'la nuvola', 8: 'a volte torna lo stesso cielo' };
   /* avvisi (testi del neuropsicologo) */
   function notices() {
-    const g = store(), all = (g.sessions || []).filter(s => !s.ignored), out = [], lv = +g.level, today = Store.today();
-    const at = streakAt(g.sessions || [], lv);
-    if (NEWS[lv] && at.length < 2 && all.length) out.push(`C'è una cosa nuova: ${NEWS[lv]}. All'inizio può sbagliare di più. Non diteglielo prima.`);
-    const ch = g.lastChange;
-    if (ch && ch.how === 'giù' && ch.to === lv && daysFrom(ch.day, today) <= 2) out.push('Il gioco è tornato un passo più facile. È normale: non ditelo a lui.');
-    if (g.riseHold && g.riseHold.level === lv) out.push('È pronto per il livello dopo: ci arriva da solo all\'inizio di una partita di un altro giorno (al massimo un livello nuovo al giorno in tutta la mappa).');
-    else if (lv < topLevel() && new Set(at.filter(s => s.completed).map(dayOf)).size >= 4) out.push('È fermo qui da 4 giorni. Se si diverte, va bene così. Se si annoia, potete salire voi di uno, non davanti a lui.');
-    if (all.slice(-3).filter(s => s.blame === 'si').length >= 2) out.push(`"Colpa al gioco" in 2 delle ultime 3 partite. Se parla dei letti, accendete le copertine qui sopra. Se parla del cielo che cambia, ${lv > 5 ? 'tornate al livello 4' : 'scendete di un livello'}, non davanti a lui.`);
+    const g = store(), all = (g.sessions || []).filter(s => !s.ignored), out = [];
+    if (all.slice(-3).filter(s => s.blame === 'si').length >= 2) out.push('"Colpa al gioco" in 2 delle ultime 3 partite: il livello scende da solo. Se parla dei letti («ci sta anche nel letto grande»), qui sopra ci sono le copertine.');
     const last10 = all.filter(s => s.level >= 3 && s.sun).slice(-10), sum = (k, f) => last10.reduce((a, s) => a + s[k][f], 0);
     const es = sum('sun', 'err'), em = sum('moon', 'err'), ns = sum('sun', 'n'), nm = sum('moon', 'n');
     if (es + em >= 12 && ns && nm) {
@@ -1499,7 +1495,7 @@
     id: ID,
     title: 'Il taxi del Sole e della Luna',
     skill: 'Cambiare regola quando cambia la situazione (flessibilità)',
-    levels: LEVELS,
+    levels: LEVELS, ladder: RULES,
     mount, unmount, parentsTable,
     tips: TIPS.map(t => ({ key: t.key, def: t.def, max: t.max, when: t.when, try: t.try, text: lilla => t.text(W(lilla)) })),
     options: [{ key: 'covers', label: 'Copertine al posto delle misure', text: 'Riserva, spenta all\'inizio. Se il bambino dice più volte «ci sta anche nel letto grande», accendetela: gli animali diventano tutti della stessa misura, e ognuno ha una mantellina (pallini, righe o stelle) uguale alla coperta del suo letto. Vale dalla partita dopo.' }],
@@ -1515,8 +1511,8 @@
       'La testa del drago grande è l\'aiuto: al primo tocco guarda il cielo, al secondo illumina la casa. Dopo un errore il gioco aiuta da solo: al secondo la casa si illumina, al terzo resta aperta solo quella. Se esce subito dopo un errore, offre una volta "un\'ultima facile".',
       'Se ci sono altri bambini, guardano solo se li invita chi sta giocando, e non suggeriscono. Fuori dallo schermo possono fare i passeggeri del taxi.',
       'Fuori dallo schermo: pupazzi, cibi finti e cuscini. Il bambino grida "Sole!" o "Luna!" e voi li sistemate. Dite anche che alcune regole non cambiano mai: in strada ci si ferma sempre. Se chiede chi guida il carro: "Lo guida sempre Elio."',
-      'Il numero di partite si decide prima di cominciare. Fermatevi con calma, senza commenti, se colpisce lo schermo, esce subito dopo un cambio, sbaglia più volte di fila ridendo o resta arrabbiato a lungo. Se succede in due giorni vicini, abbassate di un livello quando il bambino non vede.',
-      'Livelli: 1 due case e un cambio solo, dopo la prima gemma; 2 due case e due cambi; 3 tre case; 4 il cambio arriva a metà della gemma; 5 il primo cambio lo chiama il bambino, gli altri due arrivano da soli; 6 due cambi per gemma; 7 una nuvola copre il cielo dopo la prima consegna (si sposta con un tocco); 8 a volte torna lo stesso cielo; 9 ogni partita è uno dei livelli 5-8. Sale dopo due partite finite di fila con almeno 12 giuste su 15 al primo colpo e, dal livello 2, con quasi tutte le prime scelte dopo un cambio giuste; dal 5 servono anche due giorni di gioco. Al massimo un livello nuovo al giorno in tutta la mappa. Scende dopo due partite di fila con almeno 5 errori "altra regola". Lentezza e aiuti non fanno mai scendere.'
+      'Il numero di partite si decide prima di cominciare. Fermatevi con calma, senza commenti, se colpisce lo schermo, esce subito dopo un cambio, sbaglia più volte di fila ridendo o resta arrabbiato a lungo. Se succede in due giorni vicini, il livello scende da solo: potete aiutarlo ad accorgersene prima segnando "Colpa al gioco?".',
+      'Livelli: 1 due case e un cambio solo, dopo la prima gemma; 2 due case e due cambi; 3 tre case; 4 il cambio arriva a metà della gemma; 5 il primo cambio lo chiama il bambino, gli altri due arrivano da soli; 6 due cambi per gemma; 7 una nuvola copre il cielo dopo la prima consegna (si sposta con un tocco); 8 a volte torna lo stesso cielo; 9 ogni partita è uno dei livelli 5-8. Sale dopo due partite finite di fila con almeno 12 giuste su 15 al primo colpo e, dal livello 2, con quasi tutte le prime scelte dopo un cambio giuste; dal 5 servono anche due giorni di gioco. Scende dopo due partite di fila con almeno 5 errori "altra regola". Lentezza e aiuti non fanno mai scendere.'
     ]
   });
 })();

@@ -81,6 +81,7 @@ html, body {
 .parents details.acc ul { margin: 0 0 0 20px; }
 .parents details.acc li + li { margin-top: 8px; }
 .parents .levelLine { margin: 4px 0 8px; }
+.parents .levelNote { margin: 8px 0; padding: 10px 14px; border-radius: 10px; background: #FFF4D6; color: #3A2E4A; }
 .parents .levels, .parents .choice { display: flex; gap: 8px; flex-wrap: wrap; }
 .parents .levels button.on, .parents .choice button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
 .parents .bar { display: flex; width: 120px; height: 14px; border-radius: 7px; overflow: hidden; background: #F0EBE0; }

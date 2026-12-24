@@ -422,7 +422,7 @@
       const st = document.createElement('style'); st.id = 'css-ponte'; st.textContent = CSS; document.head.appendChild(st);
     }
     const ds = Games.day(LAND);
-    if (!ds.asleep && g.level < Object.keys(LEVELS).length && Store.takeRise(ID)) rise(g);   // salita rimasta in sospeso ieri
+    if (!ds.asleep) Livelli.settle(ID);   // il livello si decide qui, da solo (js/livelli.js)
     let torches = '';
     if (ds.limit > 0) {
       const w = 56, x0 = 880 - (ds.limit - 1) * w / 2;
@@ -537,6 +537,7 @@
   function startGame() {
     if (!state || state.phase !== 'ready') return;
     els.startBox.style.display = 'none';
+    Livelli.keep(ID); state.phase = 'intro';
     river();
     if (state.lastKind) later(() => {
       els.cub.classList.add('yawning'); Sound.cubYawn();
@@ -973,26 +974,15 @@
   }
 
   /* ---------------- livello e misure ---------------- */
-  /* Sale dopo 2 partite finite di fila con almeno 2 attraversamenti su 3 puliti (nessun errore, nessun
-     accompagnamento, nessun "rivisto"; il "rivedi" prima di partire non toglie il pulito), al massimo
-     una volta al giorno. Scende se in una partita 2 attraversamenti su 3 sono accompagnati.
-     Le partite lasciate a metà non contano. */
-  const rise = g => { g.level++; g.streak = 0; g.lastUp = Store.today(); Store.save(); };
-  function adapt(completed) {
-    const g = store();
-    if (!g.auto || !completed) return;
-    const cr = state.m.crossings, clean = cr.filter(c => c.kind === 'pulito').length, acc = cr.filter(c => c.accompanied).length;
-    if (acc >= 2) {
-      if (g.level > 1) g.level--;
-      g.streak = 0;
-    } else if (clean >= 2) {
-      g.streak = (g.streak || 0) + 1;
-      if (g.streak >= 2 && g.level < Object.keys(LEVELS).length && g.lastUp !== Store.today()) {
-        if (Store.riseAllowed()) rise(g); else Store.holdRise(ID);   // un livello nuovo al giorno in tutta la mappa
-      }
-    } else g.streak = 0;
-    Store.save();
-  }
+  /* Che cos'è una partita buona; quando si sale o si scende lo decide js/livelli.js.
+     Buona: almeno 2 attraversamenti su 3 puliti (nessun errore, nessun accompagnamento, nessun "rivisto"; il "rivedi"
+     prima di partire non toglie il pulito). Scende se in una partita 2 attraversamenti su 3 sono accompagnati. */
+  const RULES = {
+    list: Object.keys(LEVELS).map(Number), nuove: [5, 6],
+    news: { 5: 'durante la pausa passa una barchetta o salta un pesce', 6: 'il ritorno: la strada va rifatta al contrario' },
+    base: s => s.clean >= 2,
+    drop(run) { const last = run.filter(s => s.completed).pop(); return !!last && last.accompanied >= 2; }
+  };
   function logSession(completed) {
     if (!state || state.logged) return;
     const cr = state.m.crossings.slice();
@@ -1015,12 +1005,12 @@
         rivedi: c.rivedi, rivisto: c.rivisto, demoTaps: c.demoTaps, distractorTaps: c.distractorTaps,
         firstTouchMs: c.firstTouchMs, stepMs: c.stepMs, easy: !!c.easy }))
     });
-    adapt(completed);
   }
 
   function unmount() {
     rafs.forEach(cancelAnimationFrame); rafs = [];
     timers.forEach(clearTimeout); timers = [];
+    if (state && state.phase === 'ready') Livelli.giveBack(ID);   // uscito senza giocare: la salita aspetta
     if (root) root.remove();
     root = svg = els = state = null;
   }
@@ -1063,7 +1053,7 @@
     id: ID,
     title: 'Il ponte di Iride',
     skill: 'Tenere a mente una strada (memoria di lavoro)',
-    levels: LEVELS,
+    levels: LEVELS, ladder: RULES,
     mount, unmount, parentsTable,
     _debug: () => state,   // solo per i test automatici
     _paths: allPaths, _pathOk: pathOk, _checkLevels: checkLevels, _pathFor: pathFor,
@@ -1076,7 +1066,7 @@
       'Iride, se volete raccontarla: "È la dea gentile dell\'arcobaleno: ha nascosto i colori nelle pietre del fiume, e la sua farfalla sa dove sono." Per capire come funziona: un bicchiere d\'acqua al sole fa un piccolo arcobaleno sul muro, perché la luce dentro l\'acqua si divide in colori.',
       'Se ci sono altri bambini, guardano e fanno il tifo solo se li invita chi sta giocando, e non suggeriscono le pietre. Il numero di partite lo decidete voi prima di cominciare. Se esce subito dopo un errore, il gioco offre una volta "un\'ultima facile" (la farfalla lo accompagna fino al cristallo).',
       'Nella vita di tutti i giorni: "Guardo, lo dico, lo faccio." Per esempio: "Tre cose: calze, maglia, scarpe. Me le ridici?" Nei momenti tranquilli, mai come rimprovero e mai quando siete in ritardo. Il gioco migliora soprattutto i compiti simili: nella vita serve la frase usata fuori dallo schermo (Melby-Lervåg e Hulme, 2013).',
-      'Livelli: 1 due pietre; 2 tre pietre, con un passo di lato; 3 tre pietre e una pausa di 3 secondi prima di partire; 4 quattro pietre con la pausa; 5 durante la pausa passa una barchetta o salta un pesce (toccarli non conta); 6 il ritorno: la farfalla mostra la strada al contrario, dall\'altra riva verso il cucciolo. Sale dopo due partite di fila con almeno 2 attraversamenti puliti su 3, al massimo una volta al giorno; scende se in una partita 2 attraversamenti su 3 sono accompagnati.'
+      'Livelli: 1 due pietre; 2 tre pietre, con un passo di lato; 3 tre pietre e una pausa di 3 secondi prima di partire; 4 quattro pietre con la pausa; 5 durante la pausa passa una barchetta o salta un pesce (toccarli non conta); 6 il ritorno: la farfalla mostra la strada al contrario, dall\'altra riva verso il cucciolo. Sale dopo due partite di fila con almeno 2 attraversamenti puliti su 3; scende se in una partita 2 attraversamenti su 3 sono accompagnati.'
     ]
   });
 })();

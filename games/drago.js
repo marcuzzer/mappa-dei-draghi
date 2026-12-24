@@ -34,29 +34,35 @@
    ===================================================================== */
 (function () {
   const LEVELS = {
-    1: { warn: 1600, awake: [2000, 3000], grace: 900, stir: 0 },
-    2: { warn: 1000, awake: [2000, 3000], grace: 900, stir: 0 },
-    3: { warn: 1000, awake: [3000, 5500], grace: 900, stir: 0 },
-    4: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0 },
-    5: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22 },
-    6: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25 },
+    1: { warn: 1600, awake: [2000, 3000], grace: 900 },
+    2: { warn: 1000, awake: [2000, 3000], grace: 900 },
+    3: { warn: 1000, awake: [3000, 5500], grace: 900 },
+    4: { warn: 1000, awake: [3000, 5500], grace: 600 },
+    5: { warn: 1000, awake: [3000, 5500], grace: 600, stirs: 2 },
+    6: { warn: 1000, awake: [3000, 5500], grace: 600, stirs: 2 },   // tolto dalla scala il 24/12/2026: resta per le partite vecchie
     // dal 22/12/2026 (neuropsicologo): la stalattite, poi il segnale del drago più corto, poi quello della
     // stalattite, infine i due segnali vicini. Velocità sempre uguale, attese mai più lunghe.
-    7: { warn: 1000, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25, stal: 1600, pause: true },
-    8: { warn: 700, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25, stal: 1600, pause: true },
-    9: { warn: 700, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25, stal: 1200, pause: true },
-    10: { warn: 700, awake: [3000, 5500], grace: 600, stir: 0.22, back: 25, stal: 1200, pause: true, overlap: 1 }
+    7: { warn: 1000, awake: [3000, 5500], grace: 600, stirs: 1, stal: 1600, pause: true },
+    8: { warn: 700, awake: [3000, 5500], grace: 600, stirs: 1, stal: 1600, pause: true },
+    9: { warn: 700, awake: [3000, 5500], grace: 600, stirs: 1, stal: 1200, pause: true },
+    10: { warn: 700, awake: [3000, 5500], grace: 600, stirs: 1, stal: 1200, pause: true, overlap: 1 }
   };
   /* livelli della draghina (secondo giocatore), più facili del livello 1; dopo P3 continua con 1-6.
      P0: ogni veglia è guidata, il drago aspetta sempre che il dito si stacchi. */
   const LILLA_LEVELS = {
-    P0: { warn: 2500, awake: [1500, 2000], grace: 1500, stir: 0, allGuided: true },
-    P1: { warn: 2500, awake: [1500, 2000], grace: 1500, stir: 0 },
-    P2: { warn: 2500, awake: [1500, 2000], grace: 900, stir: 0 },
-    P3: { warn: 1600, awake: [1500, 2000], grace: 900, stir: 0 }
+    P0: { warn: 2500, awake: [1500, 2000], grace: 1500, allGuided: true },
+    P1: { warn: 2500, awake: [1500, 2000], grace: 1500 },
+    P2: { warn: 2500, awake: [1500, 2000], grace: 900 },
+    P3: { warn: 1600, awake: [1500, 2000], grace: 900 }
   };
   const ALL_LEVELS = Object.assign({}, LILLA_LEVELS, LEVELS);
-  const LADDER = { verde: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], lilla: ['P0', 'P1', 'P2', 'P3', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] };
+  // dal 24/12/2026 il 6 non è più un gradino (cambiava solo la conseguenza dell'errore): dal 5 si va al 7. La spinta indietro è sempre di 18 passi
+  const LADDER = { verde: [1, 2, 3, 4, 5, 7, 8, 9, 10], lilla: ['P0', 'P1', 'P2', 'P3', 1, 2, 3, 4, 5, 7, 8, 9, 10] };
+  const NUOVE = [5, 7, 10];          // livelli con una regola nuova; gli altri cambiano solo una quantità (js/livelli.js)
+  /* finti risvegli, garantiti (dal 24/12/2026): il drago si muove ma continua a russare, e si può continuare a camminare.
+     Partono solo mentre il cucciolo cammina, mai nel primo sonno né in un viaggio con la stalattite. Dal livello 7
+     cominciano dopo 2 stalattiti non guidate: una novità per volta. */
+  const STIR = { ms: 1200, walkMs: 800, from: [15, 50], aheadMs: 500, stalSeen: 2 };
   // fissi per la draghina: sentiero di 60 passi (cestino più vicino, stessa velocità), spinta di 10 passi,
   // 4 veglie guidate, sonno lungo nelle prime 3 partite, se ritocca col drago sveglio la vede dopo 0,5 s
   const LILLA = { start: 40, back: 10, guided: 4, longGames: 3, retouch: 500, nestX: 282 };
@@ -65,7 +71,7 @@
   const FIRST_SLEEP = 6000;          // primo sonno di ogni partita
   const LONG_SLEEP = 13000;          // prima partita e dopo una salita di livello: la prima gemma arriva senza risvegli
   const GUIDED = 2;                  // veglie guidate all'inizio: il drago aspetta che il dito si stacchi
-  const BACK = 18;                   // passi indietro quando il drago lo vede (livello 6: 25)
+  const BACK = 18;                   // passi indietro quando il drago lo vede, uguale a tutti i livelli
   const SLIDE_MS_PER_STEP = 700 / 18; // la scivolata ha velocità costante: più lontano, non più veloce
   const GEMS_PER_GAME = 3;
   const LAND = 'grotta';             // le partite al giorno si contano per tutta la mappa (Games.day)
@@ -610,7 +616,12 @@
     const guidedLeft = () => { if (Store.skipIntro()) return 0; const g = store(); return g.guidedLeft === undefined ? (lillaNow() ? LILLA.guided : GUIDED) : g.guidedLeft; };
     const holding = () => state.pointers.size > 0;
     const active = () => holding() && !state.needsRelease;   // il bambino sta guidando il cucciolo
-    const stalGuidedLeft = () => { if (Store.skipIntro()) return 0; const g = store(); return g.stalGuidedLeft === undefined ? STAL.guided : g.stalGuidedLeft; };
+    // stalattiti guidate: le prime 2, e comunque tutte quelle del primo giorno in cui compaiono (24/12/2026)
+    const stalGuidedLeft = () => {
+      if (Store.skipIntro()) return 0;
+      const g = store(), left = g.stalGuidedLeft === undefined ? STAL.guided : g.stalGuidedLeft;
+      return left > 0 ? left : g.stalDay === Store.today() ? 1 : 0;
+    };
     /* le novità del 22/12/2026 arrivano una alla volta (psicologo): subito il solletico e lo sbuffo povero;
        dal 3° giorno di gioco le reazioni comiche del drago e i falsi allarmi nuovi; dal 5° il sogno nella nanna.
        In debug ci sono subito tutte. */
@@ -637,7 +648,7 @@
             g.sessions.some(x => x.level >= 5)) { g.level = 5; g.streak = 1; g.badStreak = 0; }   // al 5 era già perfetto: serie a 1
         g.fix2212 = true; Store.save();
       }
-      if (nextLevel(g) !== undefined && !Games.day(LAND).asleep && Store.takeRise(ID)) rise(g);   // salita rimasta in sospeso
+      if (!Games.day(LAND).asleep) Livelli.settle(ID);   // il livello si decide qui, da solo (js/livelli.js)
       if (!document.getElementById('css-drago')) {
         const st = document.createElement('style'); st.id = 'css-drago'; st.textContent = CSS;
         document.head.appendChild(st);
@@ -698,7 +709,7 @@
           walk: 0, walkOk: 0, retouch: 0, walkNG: 0, caughtWalk: 0, caughtRetouch: 0, retouchMs: [],
           warnStopMs: [], sleepStops: 0,
           stalWalk: 0, stalOk: 0, stalGuided: 0, stalDrops: 0, stalLate: 0, stalStopMs: [], crystals: 0 },
-        stal: null, stalLeft: STAL.perGame, overlapLeft: 0, tripStal: false, tripOverlap: false, stalTried: new Set(),
+        stirTrips: {}, stal: null, stalLeft: STAL.perGame, overlapLeft: 0, tripStal: false, tripOverlap: false, stalTried: new Set(),
         walkSince: 0, wasWalking: false, lastDropAt: 0, groundCrystal: null,
         stage: stage(), gagN: 0, lastGag: null, reliefN: 0, reliefPose: 'relief', lastStir: null, dustArm: false,
         startedAt: Date.now(), logged: false, loggedDate: null,
@@ -832,16 +843,17 @@
       hideTip(false);
       els.start.style.display = 'none';
       state.mode = 'play';
+      Livelli.keep(ID);
       state.last = performance.now();
       // prima partita in assoluto e prima partita dopo una salita di livello: sonno lungo
       const long = g.longSleepNext || (g.sessions.length < (state.lilla ? LILLA.longGames : 1) && !Store.skipIntro());
-      state.justUp = !!g.longSleepNext;   // prima partita dopo una salita: spinta normale
-      if (g.longSleepNext) g.longSleepNext = false;
+      g.longSleepNext = false;
       // giorni di gioco dalle novità del 22/12 (per farle arrivare una alla volta) e livello più alto raggiunto
       if (!g.newDays) g.newDays = [];
       if (g.newDays[g.newDays.length - 1] !== Store.today()) g.newDays.push(Store.today());
       if (typeof g.level === 'number' && g.level > (g.maxLevel || 0)) g.maxLevel = g.level;
       Store.save();
+      planStirs(g);
       planTrip();
       setPhase('sleep', long ? LONG_SLEEP : FIRST_SLEEP);
       Sound.startSnore();
@@ -886,12 +898,11 @@
       const c = state.cfg;
       switch (state.phase) {
         case 'sleep':
-          if (Math.random() < c.stir && !state.firstSleep && !state.stal) setPhase('stir', 1200);
-          else setPhase('warn', c.warn);
+          setPhase('warn', c.warn);
           state.firstSleep = false;
           break;
         case 'stir':
-          setPhase('sleep', rand(SLEEP[0] * 0.5, SLEEP[1] * 0.6));
+          setPhase('sleep', rand(SLEEP[0] * 0.5, SLEEP[1] * 0.6));   // dopo un finto risveglio non si sveglia mai subito
           break;
         case 'warn':
           // veglia guidata: se il dito è ancora giù, il drago aspetta che si stacchi
@@ -972,6 +983,7 @@
         if (state.x >= 100) grabGem(now);
       }
       stalTick(now, walk);
+      stirTick(now, walk);
       const pose = computePose(now, walk);
       if (pose === 'tiptoe' && now - state.lastStep > 170) { Sound.step(); state.lastStep = now; }
       setPose(pose);
@@ -1071,10 +1083,8 @@
     function caught(now, retouch) {
       state.cyc.caught = true;
       state.cyc.caughtBy = retouch ? 'retouch' : 'walk';
-      // spinta più lunga solo dal livello 6, mai due volte nello stesso viaggio,
-      // mai nella prima partita dopo una salita, mai oltre il nido
-      const back = state.lilla ? LILLA.back : (state.tripCaught || state.justUp) ? BACK : (state.cfg.back || BACK);
-      state.tripCaught = true;
+      const back = state.lilla ? LILLA.back : BACK;
+      state.hurtAt = now;
       const slideMs = Math.round(back * SLIDE_MS_PER_STEP);
       state.lockedUntil = now + Math.max(1300, 250 + slideMs);
       state.needsRelease = true;
@@ -1203,10 +1213,36 @@
     // Livello 10: una delle due parte 0,3 s prima che il drago si svegli e non ferma il suo tempo.
     function planTrip() {
       state.tripStal = false; state.tripOverlap = false; state.stalTried = new Set();
-      if (!state.cfg.stal || state.stalLeft <= 0) return;
-      const tripsLeft = GEMS_PER_GAME - state.gems;
+      if (!state.cfg.stal || state.stalLeft <= 0 || state.stirTrips[state.gems] !== undefined) return;
+      const tripsLeft = [0, 1, 2].filter(i => i >= state.gems && state.stirTrips[i] === undefined).length;
       state.tripStal = state.stalLeft >= tripsLeft || Math.random() < 0.5 || (state.gems === 0 && stalGuidedLeft() > 0);
       if (state.tripStal && state.overlapLeft > 0 && stalGuidedLeft() === 0 && (state.stalLeft === 1 || Math.random() < 0.5)) state.tripOverlap = true;
+    }
+
+    /* finti risvegli: in quali viaggi (mai il primo, che è quasi tutto nel primo sonno) e da che punto del sentiero */
+    function planStirs(g) {
+      const n = state.cfg.stirs || 0;
+      state.stirTrips = {};
+      if (!n) return;
+      if (state.cfg.stal && !g.stirsOn && !g.tryStirs) {
+        // dal giorno di gioco dopo la seconda stalattite non guidata, come una regola nuova; se quel giorno il posto è già
+        // preso da un altro gioco aspettano una volta sola
+        const t = Store.today(), before = g.sessions.filter(s => Store.sessionDay(s) < t), firstToday = !g.sessions.some(s => !s.ignored && Store.sessionDay(s) === t);
+        if (stalSeen({ sessions: before }) < STIR.stalSeen || !firstToday) return;
+        if (!Livelli.claimNew(ID, g.stirsWait && g.stirsWait < t)) { g.stirsWait = g.stirsWait || t; Store.save(); return; }
+        g.stirsOn = true; delete g.stirsWait; Store.save();
+      }
+      const both = n > 1 && Math.random() < 0.5, one = Math.random() < 0.5 ? 1 : 2;
+      [1, 2].filter(i => both || i === one).forEach(i => { state.stirTrips[i] = rand(STIR.from[0], STIR.from[1]); });
+    }
+    /* stalattiti non guidate già incontrate, in tutte le partite */
+    const stalSeen = g => g.sessions.reduce((a, x) => a + (x.ignored ? 0 : Math.max(0, (x.stalWalk || 0) - (x.stalGuided || 0))), 0);
+    function stirTick(now, walk) {
+      const from = state.stirTrips[state.gems];
+      if (from === undefined || !walk || state.x < from || state.phase !== 'sleep' || state.firstSleep || state.stal) return;
+      if (now - state.walkSince < STIR.walkMs || state.phaseEnd - now < STIR.aheadMs) return;
+      state.stirTrips[state.gems] = Infinity;   // fatto: uno per viaggio
+      setPhase('stir', STIR.ms);
     }
 
     function stalTick(now, walk) {
@@ -1239,6 +1275,8 @@
         if (trig < STAL.zone[0] || trig > STAL.zone[1] || state.x > trig + 4) { if (state.x > trig) state.stalTried.add(i); continue; }
         if (state.x < trig) continue;
         state.stalTried.add(i);
+        // dalla terza in poi il sonno si allunga quanto basta (al massimo 2,5 s): in un viaggio con la stalattite, la stalattite arriva sempre
+        if (i >= 2 && state.phaseEnd - now < STAL.sleepAheadMs) state.phaseEnd = now + STAL.sleepAheadMs;
         if (state.phaseEnd - now >= STAL.sleepAheadMs) startStal(i, now, false);
         return;
       }
@@ -1249,6 +1287,7 @@
       const st = { i, sx, start: now, end: now + dur, guided: !overlap && stalGuidedLeft() > 0, overlap, waiting: false, done: false, frozen: null, stopAt: null };
       state.stal = st;
       state.m.stalWalk++;
+      if (!store().stalDay) { store().stalDay = Store.today(); Store.save(); }
       state.stalLeft--; if (overlap) state.overlapLeft--;
       state.tripStal = false; state.tripOverlap = false;
       // livelli 7-9: il tempo del drago si ferma mentre trema, così i due segnali non si sovrappongono mai
@@ -1298,7 +1337,7 @@
         if (st.overlap && state.cyc) state.cyc.stalCycle = true;
       } else {
         m.stalDrops++;
-        state.lastDropAt = now;
+        state.lastDropAt = state.hurtAt = now;
         waterDrop(st);
         if (st.overlap && state.cyc) state.cyc.stalCycle = true;
       }
@@ -1398,7 +1437,6 @@
 
     /* ---------------- gemma: festa e ritorno al nido ---------------- */
     function grabGem() {
-      state.tripCaught = false;   // nuovo viaggio dal nido
       state.celebrating = true;
       state.celebPose = 'joy';
       const CELEB = 3000;
@@ -1632,71 +1670,50 @@
     }
 
     /* ---------------- livello e misure ---------------- */
-    /* Contano solo i risvegli in cui camminava (o ha ripreso a camminare a drago sveglio):
-       quelli in cui era già fermo non contano né in bene né in male.
-       Il livello sale dopo 2 partite di fila quasi senza errori (almeno 4 risvegli in cui camminava,
-       almeno 4 su 5 senza essere visto), al massimo uno al giorno; scende se il drago
-       lo ha visto in più di un terzo di quei risvegli. Il bambino non vede mai il livello. */
-    /* la draghina: sale dopo 3 partite buone di fila, al massimo una volta ogni 2 giorni.
-       Partita buona: almeno 2 risvegli in cui camminava, in almeno 2 su 3 si è fermata da sola, nessun ritocco col drago sveglio.
-       Scende se il drago la vede in più di un terzo dei risvegli in cui camminava. */
-    /* il livello dopo (per la draghina quello della sua scala); undefined se non c'è */
-    function nextLevel(g) {
-      if (lillaNow()) { const l = LADDER.lilla; return l[Math.max(0, l.indexOf(g.level)) + 1]; }
-      return typeof g.level === 'number' && g.level < Object.keys(LEVELS).length ? g.level + 1 : undefined;
+    /* Che cos'è una partita buona; quando si sale o si scende lo decide js/livelli.js. Il bambino non vede mai il livello.
+       Contano solo i risvegli in cui camminava (non guidati) e le volte in cui il drago l'ha visto mentre camminava ancora:
+       rimettere il dito a drago sveglio (ritocco) non fa né salire né scendere, si vede solo nell'area genitori.
+       Buona: almeno 4 risvegli in cui camminava, almeno 4 su 5 senza essere visto. Dal 24/12/2026 conta solo se la novità
+       del livello è comparsa: al 5 un finto risveglio, dal 7 un finto risveglio e una stalattite non guidata.
+       Dal 7 servono anche almeno 3 stalattiti non guidate nelle ultime 2 partite, con al massimo 1 goccia.
+       Si scende dopo 2 partite di fila (con almeno 3 risvegli in cui camminava) in cui è stato visto camminando in più di
+       un terzo di quei risvegli. Le gocce non fanno mai scendere.
+       La draghina: 3 partite buone di fila (almeno 2 risvegli in cui camminava, in 2 su 3 si è fermata da sola, nessun
+       ritocco), al massimo una salita ogni 2 giorni. Scende se il drago la vede in più di un terzo dei risvegli. */
+    const walked = s => (s.walkNG !== undefined ? s.walkNG : Math.min(s.walk || 0, Math.max(0, (s.awakes || 0) - (s.idle || 0))));
+    const seen = s => (s.caughtWalk !== undefined ? s.caughtWalk : Math.max(0, (s.caught || 0) - (s.retouch || 0)));
+    const freeStals = s => Math.max(0, (s.stalWalk || 0) - (s.stalGuided || 0));   // stalattiti non guidate
+    function valid(s, lv) {
+      if (typeof lv === 'number' && lv >= 5 && !(s.stirs > 0)) return false;
+      if (typeof lv === 'number' && lv >= 7 && !freeStals(s)) return false;
+      if (lillaNow()) return s.walk > 0;
+      return walked(s) >= 4 || seen(s) > 0;   // pochi risvegli e nessuno sbaglio: non dice niente, non conta
     }
-    function rise(g) { g.level = nextLevel(g); g.streak = 0; g.lastUp = Store.today(); g.longSleepNext = true; Store.save(); }
-    /* un livello nuovo al giorno in tutta la mappa: se oggi è già salito un altro gioco, la salita scatta un altro giorno */
-    function riseOrHold(g) { if (Store.riseAllowed()) rise(g); else Store.holdRise(ID); }
-    function adaptLilla(g, m) {
-      const ladder = LADDER.lilla, i = Math.max(0, ladder.indexOf(g.level));
-      if (!m.walk) return;
-      if (m.caught > m.walk / 3) { if (i > 0) g.level = ladder[i - 1]; g.streak = 0; }
-      else if (m.walk >= 2 && m.walkOk / m.walk >= 2 / 3 && !m.retouch) {
-        g.streak = (g.streak || 0) + 1;
-        const gap = g.lastUp ? Math.round((new Date(Store.today()) - new Date(g.lastUp)) / 86400000) : 99;
-        if (g.streak >= 3 && i < ladder.length - 1 && gap >= 2) riseOrHold(g);
-      } else g.streak = 0;
-      Store.save();
+    function base(s) {
+      if (lillaNow()) return s.walk >= 2 && s.walkOk / s.walk >= 2 / 3 && !s.retouch;
+      return walked(s) >= 4 && (walked(s) - seen(s)) / walked(s) >= 0.8;
     }
-
-    /* Dal 22/12/2026 il livello guarda solo i risvegli in cui camminava (risvegli guidati esclusi)
-       e solo le volte in cui il drago l'ha visto mentre camminava ancora: rimettere il dito a drago
-       sveglio (ritocco) non fa né salire né scendere, si vede solo nell'area genitori.
-       Sale dopo 2 partite di fila con almeno 4 risvegli in cui camminava e almeno l'80% senza essere visto,
-       al massimo una volta al giorno; dal livello 7 servono anche almeno 3 stalattiti col cucciolo in cammino
-       nelle ultime 2 partite, con al massimo 1 goccia. Scende solo dopo 2 partite di fila (con almeno 3 risvegli
-       in cui camminava) in cui è stato visto camminando in più di un terzo di quei risvegli, al massimo una volta
-       al giorno. Le gocce della stalattite non fanno mai scendere. */
-    function adapt() {
-      const g = store();
-      if (!g.auto) return;
-      const m = state.m;
-      if (state.lilla) { adaptLilla(g, m); return; }
-      const tried = m.walkNG, bad = m.caughtWalk;
-      if (!tried) return;
-      const today = Store.today();
-      if (bad > tried / 3) {
-        g.streak = 0;
-        if (tried < 3) { Store.save(); return; }   // troppo pochi risvegli: la partita non conta per scendere
-        g.badStreak = (g.badStreak || 0) + 1;
-        if (g.badStreak >= 2 && g.level > 1 && g.lastDown !== today) {
-          g.level--; g.badStreak = 0; g.lastDown = today;
-        }
-      } else {
-        g.badStreak = 0;
-        if (tried >= 4 && (tried - bad) / tried >= 0.8) {
-          g.streak = (g.streak || 0) + 1;
-          let stalOk = true;
-          if (g.level >= 7) {
-            const last2 = g.sessions.slice(-2);
-            const walked = last2.reduce((a, x) => a + (x.stalWalk || 0), 0), drops = last2.reduce((a, x) => a + (x.stalDrops || 0), 0);
-            stalOk = walked >= 3 && drops <= 1;
-          }
-          if (g.streak >= 2 && stalOk && g.level < Object.keys(LEVELS).length && g.lastUp !== today) riseOrHold(g);
-        } else if (bad > 0) g.streak = 0;
-      }
-      Store.save();
+    function extra(v, lv) {
+      if (!(lv >= 7)) return true;
+      const two = v.slice(-2);
+      return two.reduce((a, s) => a + freeStals(s), 0) >= 3 && two.reduce((a, s) => a + (s.stalDrops || 0), 0) <= 1;
+    }
+    /* all'8 e al 9 il livello dopo rende più difficile proprio la stalattite: anche dopo 4 giorni servono 2 fermate sulle ultime 4 */
+    function stuck(v, lv) {
+      if (lv !== 8 && lv !== 9) return true;
+      let n = 0, drops = 0;
+      for (let i = v.length - 1; i >= 0 && n < 4; i--) { n += freeStals(v[i]); drops += v[i].stalDrops || 0; }
+      return n - drops >= 2;
+    }
+    /* il 4 accorcia il tempo dopo che l'occhio si è aperto: chi si ferma sempre al preavviso non lo nota, e va dal 3 al 5 */
+    function skip(v, lv) {
+      const two = v.slice(-2);
+      return lv === 3 && two.length === 2 && two.every(s => walked(s) >= 4 && !s.stopAwake && !seen(s)) ? 5 : undefined;
+    }
+    function drop(run) {
+      if (lillaNow()) { const last = run.filter(s => s.completed && s.walk > 0).pop(); return !!last && last.caught > last.walk / 3; }
+      const bad = s => seen(s) > walked(s) / 3, two = run.filter(s => s.completed && walked(s) > 0 && !(bad(s) && walked(s) < 3)).slice(-2);
+      return two.length === 2 && two.every(bad);
     }
 
     const avg = a => (a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null);
@@ -1727,13 +1744,14 @@
         stirs: m.stirs,
         stirStops: m.stirStops,
         avgReaction: r.length ? Math.round(r.reduce((a, b) => a + b, 0) / r.length) : null,
-        walk: m.walk, walkOk: m.walkOk, retouch: m.retouch,
+        walk: m.walk, walkOk: m.walkOk, walkNG: m.walkNG, retouch: m.retouch,
+        // uscito a metà entro 10 s da quando è stato visto o da una goccia: segnale di fatica (js/livelli.js)
+        ...(!completed && state.gems < GEMS_PER_GAME && state.hurtAt && performance.now() - state.hurtAt < 10000 ? { exitAfterFail: true } : {}),
         caughtWalk: m.caughtWalk, caughtRetouch: m.caughtRetouch,
         retouchMs: avg(m.retouchMs), warnStopMs: avg(m.warnStopMs), sleepStops: m.sleepStops,
         ...(state.cfg.stal ? { stalWalk: m.stalWalk, stalOk: m.stalOk, stalGuided: m.stalGuided, stalDrops: m.stalDrops,
           stalLate: m.stalLate, stalStopMs: avg(m.stalStopMs), crystals: m.crystals } : {})
       });
-      if (completed) adapt();
     }
 
     function leave() {
@@ -1747,6 +1765,7 @@
       cancelAnimationFrame(raf);
       timers.forEach(clearTimeout); timers = [];
       Sound.stopSnore();
+      if (state && state.mode === 'ready') Livelli.giveBack(ID);   // uscito senza giocare: la salita aspetta
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('blur', clearPointers);
       if (root) root.remove();
@@ -1761,9 +1780,9 @@
       'Le prime due volte che il drago si sveglia, il gioco aspetta che il dito si stacchi e una mano mostra il gesto: il primo incontro con la regola riesce.',
       'I bordi dello schermo non contano, così la mano che regge l\'iPad non fa muovere il cucciolo.',
       'Draghina (secondo giocatore): sentiero più corto (il cestino è più vicino, stessa velocità), spinta di 10 passi, 4 veglie guidate. Livelli più facili prima dell\'1: P0 (ogni veglia è guidata: il drago aspetta sempre che il dito si stacchi), P1 (preavviso 2,5 s, sveglia 1,5-2 s, 1,5 s per fermarsi), P2 (0,9 s per fermarsi), P3 (preavviso 1,6 s). Sale dopo 3 partite buone di fila, al massimo ogni 2 giorni. Gioca sempre con un adulto accanto.',
-      'Livelli: ognuno cambia una cosa sola. 2 preavviso più corto, 3 veglie più lunghe, 4 meno tempo per fermarsi, 5 falsi allarmi, 6 se il drago lo vede torna un po’ più indietro, 7 arriva la stalattite, 8 il drago avvisa più in fretta (0,7 s), 9 la stalattite trema meno a lungo (1,2 s), 10 a volte la stalattite trema proprio mentre il drago si sta svegliando. Sale dopo due partite di fila andate bene, al massimo una volta al giorno; scende solo se il drago lo vede camminare spesso in due partite di fila. Rimettere il dito a drago sveglio (ritocco) non fa né salire né scendere. Il bambino non vede mai il livello.',
+      'Livelli: ognuno cambia una cosa sola. 2 preavviso più corto, 3 veglie più lunghe, 4 meno tempo per fermarsi, 5 finti risvegli (il drago si muove ma continua a russare: si può camminare), 7 arriva la stalattite, 8 il drago avvisa più in fretta (0,7 s), 9 la stalattite trema meno a lungo (1,2 s), 10 a volte la stalattite trema proprio mentre il drago si sta svegliando. Il 6 non c\'è più dal 24/12: cambiava solo la conseguenza dell\'errore, e chi gioca bene non lo notava. Sale dopo due partite di fila andate bene, in cui la novità del livello è comparsa davvero; scende solo se il drago lo vede camminare spesso in due partite di fila. Al 7 le stalattiti del primo giorno sono tutte guidate, e i finti risvegli tornano solo qualche giorno dopo: una novità per volta. Rimettere il dito a drago sveglio (ritocco) non fa né salire né scendere. Il bambino non vede mai il livello.',
       'La stalattite (dal livello 7, era un\'idea del bambino: «le cose che cadono dall\'alto»): mentre il cucciolo cammina, una stalattite davanti a lui trema, fa crac-crac e sul sentiero compare un\'ombra. Anche lì ci si ferma. Se è fermo quando cade, il cristallo vola sulla parete vicino al nido e ci resta per sempre (non sono gemme, non cambiano forziere e tana). Se cammina, solo una goccia d\'acqua in testa. Le prime 2 sono guidate. Prima volta: «Ti ricordi le cose che cadono dall\'alto? Era un\'idea tua: eccola. Poi mi dici tu se funziona.» Dopo un cristallo: «Ti sei fermato mentre tremava: il cristallo è rimasto lì.» Da evitare: «Se ti fermi ti dà il cristallo», «Quanti cristalli oggi?».',
-      'Dal livello 7, se vedete "non è giusto", "imbroglia", colpi forti sullo schermo, uscite a metà o il drago saltato per andare dritto alla nanna, per 2 volte in 2 giorni: scendete voi di un livello qui sotto, mai davanti al bambino. Per segnarlo: «Partita pesante?» a fine partita, o "Arrabbiato?" nella tabella.',
+      'Dal livello 7, se vedete "non è giusto", "imbroglia", colpi forti sullo schermo o tanta voglia di smettere, potete segnarlo: «Partita pesante?» a fine partita, o "Arrabbiato?" nella tabella. Non è obbligatorio: il gioco si accorge da solo delle uscite dopo uno sbuffo o una goccia, e con due segnali vicini torna un livello indietro.',
       'A fine partita, in basso a destra, "Per voi (tenete premuto)": «Sbuffo per ridere?» (si è fatto prendere per farsi sbuffare) e, dal livello 7, «Partita pesante?» (non è giusto, colpi forti, voglia di smettere). Tenete premuto un secondo: sì, no, – (non so). Sono le stesse note "Apposta?" e "Arrabbiato?" della tabella qui sotto, dove si possono correggere. Compaiono a ogni fine partita, anche senza sbuffi, e nella nanna dopo la frase del sogno. Segnate in silenzio; nel dubbio lasciate vuoto. Se chiede: «È un bigliettino per i grandi. Tu scegli: ancora o mappa?». Da evitare: «Scrivo che l\'hai fatto apposta», «Non toccare».',
       'Frasi per voi sullo schermo (si spengono nella sezione "Frasi per voi sullo schermo"), una per partita, solo le prime volte. Prima di premere play: la prima partita al livello 7 «Oggi nella grotta c\'è la tua idea: cose che cadono dall\'alto.»; l\'ultima partita del giorno «Questa è l\'ultima partita di oggi: poi il cucciolo va a nanna.»; le prime partite: mentre cammina non dite "fermo", il drago lo deve sentire lui, ne parlate alla fine; dalla seconda al 7: quando la stalattite trema, silenzio. Alla festa finale, se ha preso un cristallo: «Hai visto la stalattite tremare e ti sei fermato.» Al solletico: «Adesso svegliarlo è permesso: lo sbuffo grande arriva sempre qui.» (detta quando la promessa si mantiene). Nella nanna: «Secondo te, cosa sognano stanotte i due draghi?», poi ascoltate senza correggere. Ogni frase si dice una volta sola. Se chiede cosa c\'è scritto: «È un bigliettino per i grandi.»',
       'Novità del 22/12 una alla volta: subito il solletico finale e lo sbuffo più povero; dal terzo giorno di gioco le scenette del drago quando si riaddormenta e i falsi allarmi in quattro forme; dal quinto un sogno diverso ogni sera nella nanna («Cosa sognano stanotte?»: lasciate che racconti lui).'
@@ -1776,6 +1795,26 @@
       skill: 'Inibizione e attesa',
       levels: LEVELS,
       levelsFor: p => LADDER[p === 'lilla' ? 'lilla' : 'verde'],
+      ladder: {
+        list: () => LADDER[lillaNow() ? 'lilla' : 'verde'], nuove: NUOVE,
+        news: { 5: 'il drago a volte si muove nel sonno, ma continua a russare', 7: 'la stalattite', 10: 'la stalattite trema mentre il drago si sveglia' },
+        say: { 7: '«Oggi nella grotta c\'è la tua idea: cose che cadono dall\'alto.»' },
+        valid, base, extra, stuck, skip, drop,
+        get games() { return lillaNow() ? 3 : 2; }, get gap() { return lillaNow() ? 2 : 1; },
+        signals: lv => typeof lv === 'number',   // P0-P3: si scende solo se il drago la vede spesso
+        // dal 7 si torna al 5, o al 4 se i finti risvegli non li ha mai incontrati: scendere non porta mai una novità
+        down: g => (g.level === 7 && !g.sessions.some(s => s.stirs > 0) ? 4 : Livelli.prev(ID, g.level)),
+        onMove(g, to, how, from) {
+          if (how !== 'adulto') g.longSleepNext = how === 'giù' || Livelli.isNew(ID, to);   // sonno lungo: regola nuova o dopo una discesa
+          if (how === 'giù' && from >= 7 && !(to >= 7)) g.stalGuidedLeft = 1;   // quando la stalattite torna, la prima è di nuovo guidata
+        },
+        // chi era al 6 (tolto il 24/12/2026) ha già superato il 5: la salita al 7 è meritata da quando ci era arrivato
+        tidy(g) {
+          if (g.level !== 6 || !g.auto || g.riseHold || lillaNow()) return false;
+          g.riseHold = { level: 6, day: g.lastUp || Store.today(), fix: true };
+          return true;
+        }
+      },
       startLevel: p => (p === 'lilla' ? 'P0' : 1),
       mount, unmount,
       _debug: () => state,   // solo per i test automatici
