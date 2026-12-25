@@ -463,7 +463,7 @@
 /* riga e note per l'adulto */
 #g-torre .perVoi { position:absolute; left:50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: 78%; padding: 8px 18px; border-radius: 12px; background: rgba(43,36,64,.82); color: #F4EFE2; font-size: 16px; line-height: 1.35; text-align: center; opacity: 0; transition: opacity .4s; pointer-events: none; }
 #g-torre .perVoi.show { opacity: 1; } #g-torre .perVoi i { font-style: normal; color: #C9BFE0; margin-right: 8px; }
-#g-torre .notes { position:absolute; left:50%; transform: translateX(-50%); white-space: nowrap; bottom: calc(12px + env(safe-area-inset-bottom)); display:none; align-items:center; gap: 8px; padding: 6px 12px; border-radius: 12px; background: rgba(43,36,64,.82); color:#C9BFE0; font-size: 14px; }
+#g-torre .notes { position:absolute; right: calc(16px + env(safe-area-inset-right)); top: calc(104px + env(safe-area-inset-top)); white-space: nowrap; display:none; flex-direction:column; align-items:flex-end; gap: 6px; padding: 8px 10px; border-radius: 12px; background: rgba(43,36,64,.82); color:#C9BFE0; font-size: 14px; }
 #g-torre .notes.show { display:flex; }
 #g-torre .notes button { font: inherit; font-size: 15px; color:#F4EFE2; padding: 8px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.25); touch-action: none; -webkit-user-select: none; user-select: none; background: linear-gradient(to right, rgba(203,191,224,.45) calc(var(--k, 0) * 100%), transparent 0); }
 #g-torre .notes b { font-weight: 600; margin-left: 8px; display:inline-block; min-width: 1.4em; text-align:center; }

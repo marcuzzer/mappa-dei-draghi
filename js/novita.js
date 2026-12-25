@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '24/12/2026, sera';
+  const VERSION = '25/12/2026';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -17,6 +17,15 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '25/12', title: 'Le terre nuove si aprono da sole, e le vostre note sono in alto',
+      short: 'Bosco e torre non aspettano più la vostra conferma. A fine partita il riquadro "Per voi (tenete premuto)" è in alto a destra, dove la mano del bambino non lo copre.',
+      text: '1) Il bosco e la torre si aprono da soli come il ponte: alla prima apertura della mappa di un giorno, quando le condizioni sono a posto. Il bosco non prima del 16 gennaio; la torre almeno 14 giorni di gioco dopo il bosco. 2) Se dopo 20 giorni di gioco mancano solo le condizioni su ponte e vulcano, si aprono lo stesso. 3) Si apre al massimo una terra al giorno, e quel giorno negli altri giochi non arrivano cose nuove. 4) Nell\'area genitori vedete a che punto sono le condizioni; "Rimanda di un giorno" e "Apri adesso" ci sono ancora, ma non servono. 5) Il riquadro di fine partita è in alto a destra nel drago, nel bosco e nella torre. Si cambia sempre tenendo premuto un secondo (sì, no, –): un tocco veloce non fa nulla.',
+      try: [
+        { label: 'Drago: il riquadro in alto a destra', game: 'drago', level: 1, set: { guidedLeft: 0 }, hint: 'Livello 1 per arrivare presto alla fine: dopo il solletico, in alto a destra, tenete premuto «Sbuffo per ridere?».' },
+        { label: 'La nebbia del bosco si alza', reveal: 'bosco', go: 'map' }
+      ]
+    },
     {
       date: '24/12', title: 'I livelli fanno tutto da soli',
       short: 'Nessun livello aspetta più una vostra scelta: il gioco sale, aspetta o torna un passo indietro da solo. Attenzione: il prossimo giorno in cui gioca al drago arriva la prima stalattite; prima di giocare dite «Oggi nella grotta c\'è la tua idea: cose che cadono dall\'alto.»',
@@ -34,7 +43,7 @@
     },
     {
       date: '23/12, sera', title: 'Quinto gioco: la torre di Dedalo',
-      short: 'Pronto per la terra "La torre dei piani": il bambino prepara la strada appendendo le stanze a un filo, poi fa partire il cucciolo. Attenzione: resta nella nebbia, si apre dopo il bosco e solo quando lo confermate voi.',
+      short: 'Pronto per la terra "La torre dei piani": il bambino prepara la strada appendendo le stanze a un filo, poi fa partire il cucciolo. Attenzione: resta nella nebbia, si apre da sola dopo il bosco.',
       text: '1) In cima alla torre Dedalo costruisce un drago di legno su ruote. Ogni stanza ha un guaio (buio, pioggia, gradino altissimo, lucchetto, polvere) e un oggetto che ne risolve un altro. 2) Si appendono le stanze al filo nell\'ordine pensato, poi si tocca il cucciolo e si guarda il piano succedere. Le stanze si possono anche trascinare: lasciate che lo scopra da solo. Allena a pensare prima di fare. 3) Se manca un oggetto il cucciolo si siede davanti al guaio, il filo resta com\'è e si cambia un pezzo. La gemma è sempre la stessa. 4) Un tocco sulla testa del drago grande mostra cosa serve in cima, un altro fa addormentare una stanza che non serve; dalla terza fermata il drago tiene una stanza giusta con una molletta dorata. 5) Ogni torre ha sempre una soluzione: il gioco lo controlla da solo prima di proporla. 6) Dopo la terza gemma c\'è il concertino: le stanze suonano nell\'ordine che si vuole. 7) Con il passare delle partite il drago di legno cambia: non annunciatelo. 8) Si apre almeno 14 giorni di gioco dopo il bosco, con le altre condizioni scritte in "La torre dei piani: quando si apre", massimo 2 partite al giorno. 9) Istruzioni, frasi da dire e note "Suggerito?" e "Apposta?" sono nella sezione del gioco.',
       try: [
         { label: 'Torre: la primissima partita', game: 'torre', level: 1, firstTime: true, hint: 'È quella che vedrà la prima volta: la mano indica la stanza da toccare, poi il cucciolo.' },
@@ -46,8 +55,8 @@
     },
     {
       date: '23/12, sera', title: 'Quarto gioco: il taxi del Sole e della Luna',
-      short: 'Pronto per la terra "Il bosco che cambia": il cucciolo porta a casa gli animali e, quando cambia il cielo, cambia la regola. Attenzione: resta nella nebbia, non prima del 16 gennaio e solo quando lo confermate voi.',
-      text: '1) Con il Sole gli animali hanno fame e conta il cibo che portano nello zainetto; con la Luna hanno sonno e conta quanto sono grandi: a ognuno il letto della sua misura. Lo stesso topo grande va in due case diverse. 2) Allena a cambiare regola quando cambia la situazione. Una partita sono 15 animali e 3 gemme, circa 2 minuti. 3) Se la casa è un\'altra, l\'animale resta in groppa e si tocca la pancia o sbadiglia. Al secondo errore la casa giusta si illumina, al terzo resta aperta solo quella. La gemma è sempre la stessa. 4) Nei livelli 1-4 il cambio lo chiama il bambino toccando il Sole o la Luna; dal 5 il cielo cambia anche da solo e prima si stiracchia; dal 7 una nuvola lo copre; dall\'8 a volte torna lo stesso cielo; il 9 mescola tutto. 5) Quando il bosco si può aprire lo dice l\'area genitori ("Pronto"): la nebbia si alza solo dopo la vostra conferma. 6) Le istruzioni, le frasi da dire e le note "Colpa al gioco?" e "Apposta?" sono nella sezione del gioco.',
+      short: 'Pronto per la terra "Il bosco che cambia": il cucciolo porta a casa gli animali e, quando cambia il cielo, cambia la regola. Attenzione: resta nella nebbia, si apre da solo non prima del 16 gennaio.',
+      text: '1) Con il Sole gli animali hanno fame e conta il cibo che portano nello zainetto; con la Luna hanno sonno e conta quanto sono grandi: a ognuno il letto della sua misura. Lo stesso topo grande va in due case diverse. 2) Allena a cambiare regola quando cambia la situazione. Una partita sono 15 animali e 3 gemme, circa 2 minuti. 3) Se la casa è un\'altra, l\'animale resta in groppa e si tocca la pancia o sbadiglia. Al secondo errore la casa giusta si illumina, al terzo resta aperta solo quella. La gemma è sempre la stessa. 4) Nei livelli 1-4 il cambio lo chiama il bambino toccando il Sole o la Luna; dal 5 il cielo cambia anche da solo e prima si stiracchia; dal 7 una nuvola lo copre; dall\'8 a volte torna lo stesso cielo; il 9 mescola tutto. 5) Il bosco si apre da solo quando le condizioni sono a posto: le vedete nell\'area genitori. 6) Le istruzioni, le frasi da dire e le note "Colpa al gioco?" e "Apposta?" sono nella sezione del gioco.',
       try: [
         { label: 'Bosco: la primissima partita', game: 'bosco', level: 1, firstTime: true, hint: 'È quella che vedrà la prima volta. Dopo la prima gemma toccate il Sole: provate a portare lo stesso topo dove andava prima.' },
         { label: 'Livello 3: tre case', game: 'bosco', level: 3, set: { firstDone: true }, hint: 'Sul tronco aspettano due animali: toccate chi parte per primo.' },
@@ -74,9 +83,9 @@
     },
     {
       date: '22/12, sera', title: 'Il drago: le vostre note a fine partita, frasi una per una',
-      text: 'A fine partita del drago, in basso a destra, compare "Per voi (tenete premuto)" con «Sbuffo per ridere?» e, dal livello 7, «Partita pesante?». Sono le note "Apposta?" e "Arrabbiato?" della tabella, con etichette scelte dallo psicologo perché non descrivono il bambino. Si cambiano tenendo premuto un secondo (sì, no, –): un tocco veloce non fa nulla. Compaiono a ogni fine partita, anche senza sbuffi, così non diventano un segnale d\'errore; nella nanna dopo la frase del sogno. Le frasi per voi del drago ora si accendono e spengono una per una, come quelle del vulcano. Controllati tutti i giochi: in nessuno si può finire in una situazione senza soluzione.',
+      text: 'A fine partita del drago, in alto a destra (dal 25/12), compare "Per voi (tenete premuto)" con «Sbuffo per ridere?» e, dal livello 7, «Partita pesante?». Sono le note "Apposta?" e "Arrabbiato?" della tabella, con etichette scelte dallo psicologo perché non descrivono il bambino. Si cambiano tenendo premuto un secondo (sì, no, –): un tocco veloce non fa nulla. Compaiono a ogni fine partita, anche senza sbuffi, così non diventano un segnale d\'errore; nella nanna dopo la frase del sogno. Le frasi per voi del drago ora si accendono e spengono una per una, come quelle del vulcano. Controllati tutti i giochi: in nessuno si può finire in una situazione senza soluzione.',
       try: [
-        { label: 'Drago: note a fine partita', game: 'drago', level: 1, set: { guidedLeft: 0 }, hint: 'Livello 1 per arrivare presto alla fine: dopo il solletico, in basso a destra, tenete premuto «Sbuffo per ridere?».' }
+        { label: 'Drago: note a fine partita', game: 'drago', level: 1, set: { guidedLeft: 0 }, hint: 'Livello 1 per arrivare presto alla fine: dopo il solletico, in alto a destra, tenete premuto «Sbuffo per ridere?».' }
       ]
     },
     {

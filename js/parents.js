@@ -196,54 +196,27 @@
       ${acc('torce', 'Come funzionano le torce', `<p>Il bambino vede una torcia per partita, sulla mappa e nei giochi: a fine partita una si spegne. All'inizio dell'ultima partita l'ultima torcia pulsa e il cucciolo sbadiglia: è il momento di dire "questa è l'ultima di oggi". Dopo l'ultima, ninna nanna nel gioco e la mappa diventa notte: le terre dormono fino a domani, sul forziere compare il fiocco della sera della tana. Le versioni di uno stesso gioco contano insieme. ${caps} "Senza limite" è per le prove dell'adulto.</p>`)}`;
   }
 
-  /* terre che si aprono solo dopo la conferma dell'adulto (bosco e torre): le parole che cambiano */
-  const CONFIRM = {
-    bosco: { o: 'o', the: 'il bosco', from: 'dalla prima partita al ponte' },
-    torre: { o: 'a', the: 'la torre', from: 'dalla prima partita al bosco' }
+  /* terre con la regola di apertura (ponte, bosco, torre): si aprono da sole; qui si può rimandare o aprire prima */
+  const OPEN_TEXT = {
+    ponte: { o: 'o', the: 'il ponte', when: 'quando il bambino gioca da almeno una settimana e le ultime partite sono andate in modo tranquillo e stabile',
+      need: 'Servono sempre le prime due; poi le quattro successive tutte insieme, oppure l\'ultima.',
+      more: '<p>Con il ponte aperto, ogni gioco ha al massimo 2 partite al giorno (anche il drago): le torce restano quelle scelte qui sopra.</p>' },
+    bosco: { o: 'o', the: 'il bosco', when: 'dopo le feste, quando il bambino conosce bene il ponte e gli ultimi giorni sono stati tranquilli',
+      need: 'Servono sempre le prime tre; poi ponte e vulcano insieme, oppure l\'ultima.' },
+    torre: { o: 'a', the: 'la torre', when: 'quando il bambino conosce bene il bosco e gli ultimi giorni sono stati tranquilli',
+      need: 'Servono sempre le prime due; poi ponte e vulcano insieme, oppure l\'ultima.' }
   };
-  function confirmSection(l) {
-    const st = Games.openStatus(l), lilla = Store.profile() === 'lilla';
-    const { o, the, from } = CONFIRM[l.id] || CONFIRM.bosco;
-    const STATUS = {
-      open: `Apert${o}`,
-      ready: `Pront${o}: decidete voi quando`,
-      ask: 'Decidete voi: manca solo qualcosa a ponte o vulcano, ma è passato abbastanza tempo',
-      now: `Confermat${o}: si apre appena tornate alla mappa`,
-      tomorrow: `Confermat${o}: si apre domani, alla prima apertura della mappa`,
-      wait: 'Non ancora',
-      adult: `Nella nebbia: l'avete rimess${o} voi, non si apre da sol${o}`
-    };
-    const checks = st.rule ? Object.values(st.rule.checks).map(c => `<li>${c.ok ? '✓' : '·'} ${c.label}${c.info ? ` <span class="muted">(${c.info})</span>` : ''}</li>`).join('') : '';
-    let btns = '';
-    if (st.kind === 'open') btns = `<button data-ruleclose="${l.id}">Rimetti nella nebbia</button>`;
-    else if (lilla) btns = `<button class="primary" data-opennow="${l.id}">Apri adesso</button>`;
-    else {
-      if (st.kind === 'ready' || st.kind === 'ask') btns += `<button class="primary" data-confirm="${l.id}">Conferma: si apre alla prima mappa del giorno</button>`;
-      if (st.kind === 'now' || st.kind === 'tomorrow') btns += `<button data-unconfirm="${l.id}">Annulla la conferma</button>`;
-      if (st.kind === 'adult') btns += `<button data-rulereset="${l.id}">Lascia decidere alla regola</button>`;
-      btns += `<button data-opennow="${l.id}">Apri adesso</button>`;
-    }
-    return `<h2>${l.name}: quando si apre</h2>
-      <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
-      ${acc('apre ' + l.id, 'Come funziona l\'apertura', `<p>${lilla ? `Per la draghina non si apre da sol${o}: l${o} aprite voi, meglio non lo stesso giorno in cui l'ha scopert${o} il cucciolo.`
-        : `Non si apre mai da sol${o}. Quando i dati dicono che è il momento, qui compare "Pront${o}": confermate voi, in una settimana calma, e la nebbia si alza alla prima apertura della mappa di quel giorno, prima della prima partita. Se la settimana è agitata, aspettate: non succede niente. Al bambino non dite quando: se chiede, «La nebbia se ne va un giorno, quando ${the} è pront${o}.»`}</p>`)}
-      ${st.kind !== 'open' && !lilla ? `<details class="acc" data-acc="condizioni ${l.id}"${accOpen.has('condizioni ' + l.id) ? ' open' : ''}><summary>Le condizioni (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
-        <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
-        <p class="muted" style="font-size:14px">Servono tutte. Se dopo 20 giorni di gioco ${from} mancano solo quelle su ponte e vulcano, qui compare "Decidete voi". "Apri adesso" apre subito, senza aspettare le condizioni.</p></details>` : ''}`;
-  }
-
-  /* terre con la regola di apertura (il ponte): quando si apre, rimanda, apri adesso */
   function ruleSection(l) {
-    if (l.opensWhen === 'confirm') return confirmSection(l);
     const st = Games.openStatus(l), lilla = Store.profile() === 'lilla';
+    const T = OPEN_TEXT[l.id] || { o: 'a', the: 'questa terra', when: 'quando le condizioni qui sotto sono a posto', need: '' }, { o, the } = T, The = the[0].toUpperCase() + the.slice(1);
     const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit' });
     const STATUS = {
-      open: 'Aperto',
-      now: 'Pronto: si apre la prossima volta che aprite la mappa, prima della prima partita di oggi',
-      tomorrow: 'Pronto: si apre domani, alla prima apertura della mappa',
-      delayed: st.delay ? 'Rimandato: non prima di ' + fmtDay(st.delay) : '',
-      wait: 'Non ancora',
-      adult: 'Nella nebbia: l\'avete rimesso voi, non si apre da solo'
+      open: `Apert${o}`,
+      now: `Pront${o}: si apre la prossima volta che aprite la mappa, prima della prima partita di oggi`,
+      tomorrow: `Pront${o}: si apre domani, alla prima apertura della mappa`,
+      delayed: st.delay ? `Rimandat${o}: non prima di ` + fmtDay(st.delay) : '',
+      wait: 'Non ancora: si apre da sol' + o,
+      adult: `Nella nebbia: l'avete rimess${o} voi, non si apre da sol${o}`
     };
     const checks = st.rule ? Object.values(st.rule.checks).map(c => `<li>${c.ok ? '✓' : '·'} ${c.label}${c.info ? ` <span class="muted">(${c.info})</span>` : ''}</li>`).join('') : '';
     let btns = '';
@@ -252,16 +225,15 @@
       if (!lilla && st.kind !== 'adult') btns += `<button data-delay="${l.id}">Rimanda di un giorno</button>`;
       if (st.kind === 'delayed') btns += `<button data-undelay="${l.id}">Togli il rimando</button>`;
       if (st.kind === 'adult') btns += `<button data-rulereset="${l.id}">Lascia decidere alla regola</button>`;
-      btns += `<button class="primary" data-opennow="${l.id}">Apri adesso</button>`;
+      btns += `<button data-opennow="${l.id}">Apri adesso</button>`;
     }
     return `<h2>${l.name}: quando si apre</h2>
-      <div class="row"><strong>${STATUS[st.kind]}</strong>${btns}</div>
-      ${acc('apre ' + l.id, 'Come funziona l\'apertura', `<p>${lilla ? 'Per la draghina il ponte non si apre da solo: lo aprite voi, meglio non lo stesso giorno in cui l\'ha scoperto il cucciolo.'
-        : 'Il ponte si apre da solo alla prima apertura della mappa di un giorno, prima di qualsiasi partita, quando il bambino gioca da almeno una settimana e le ultime partite sono andate in modo tranquillo e stabile. La nebbia si alza davanti a lui (circa 5 secondi). Non ditegli quando: se chiede, rispondete «La nebbia se ne va un giorno, quando il ponte è pronto.» Se quel giorno non va bene (feste, malattia, una giornata difficile), premete "Rimanda di un giorno".'}</p>
-      <p>Con il ponte aperto, ogni gioco ha al massimo 2 partite al giorno (anche il drago): le torce restano quelle scelte qui sopra.</p>`)}
+      <div class="row"><strong>${lilla && st.kind !== 'open' ? 'Nella nebbia' : STATUS[st.kind]}</strong>${btns}</div>
+      ${acc('apre ' + l.id, 'Come funziona l\'apertura', `<p>${lilla ? `Per la draghina ${the} non si apre da sol${o}: l${o} aprite voi, meglio non lo stesso giorno in cui l'ha scopert${o} il cucciolo.`
+        : `${The} si apre da sol${o}, non dovete confermare niente: alla prima apertura della mappa di un giorno, prima di qualsiasi partita, ${T.when}. La nebbia si alza davanti a lui (circa 5 secondi). Non ditegli quando: se chiede, rispondete «La nebbia se ne va un giorno, quando ${the} è pront${o}.» Se quel giorno non va bene (feste, malattia, una giornata difficile), potete premere "Rimanda di un giorno".`}</p>${T.more || ''}`)}
       ${st.kind !== 'open' && !lilla ? `<details class="acc" data-acc="condizioni ${l.id}"${accOpen.has('condizioni ' + l.id) ? ' open' : ''}><summary>Le condizioni (con i dati fino a ${st.day === Store.today() ? 'ieri' : 'oggi'})</summary>
         <ul style="margin:8px 0 0 20px;font-size:14px;list-style:none">${checks}</ul>
-        <p class="muted" style="font-size:14px">Servono sempre le prime due; poi le quattro successive tutte insieme, oppure l'ultima. "Apri adesso" apre subito e, tornando alla mappa, il bambino vede la nebbia che si alza.</p></details>` : ''}`;
+        <p class="muted" style="font-size:14px;margin:8px 20px 14px">${T.need} "Apri adesso" apre subito e, tornando alla mappa, il bambino vede la nebbia che si alza.</p></details>` : ''}`;
   }
 
   /* terre che si aprono dopo un'altra (il vulcano dopo il drago) */
@@ -552,14 +524,7 @@
     });
     const landById = id => Games.LANDS.find(l => l.id === id);
     container.querySelectorAll('[data-opennow]').forEach(b => b.addEventListener('click', () => {
-      if (Store.openOk(b.dataset.opennow)) Store.setOpenOk(b.dataset.opennow, false);
       Store.setOpened(b.dataset.opennow, true); Store.setReveal(b.dataset.opennow, 'pending'); render(container, onClose);
-    }));
-    container.querySelectorAll('[data-confirm]').forEach(b => b.addEventListener('click', () => {
-      Store.setOpenOk(b.dataset.confirm, true); render(container, onClose);
-    }));
-    container.querySelectorAll('[data-unconfirm]').forEach(b => b.addEventListener('click', () => {
-      Store.setOpenOk(b.dataset.unconfirm, false); render(container, onClose);
     }));
     container.querySelectorAll('[data-ruleclose]').forEach(b => b.addEventListener('click', () => {
       Store.setOpened(b.dataset.ruleclose, false); render(container, onClose);

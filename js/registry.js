@@ -15,13 +15,12 @@
     // prima della prima partita; al massimo 2 partite al giorno
     { id: 'ponte',   name: 'Il ponte della memoria',        skill: 'Tenere a mente (memoria di lavoro)',         game: 'ponte',
       maxPerDay: 2, opensWhen: 'rule' },
-    // il bosco: quando la regola è soddisfatta l'area genitori dice "pronto", l'adulto conferma e la terra si apre
-    // alla prima apertura della mappa di una giornata (vedi RULES.bosco); al massimo 2 partite al giorno
+    // il bosco e la torre: come il ponte, si aprono da soli quando la loro regola è soddisfatta (RULES), alla prima
+    // apertura della mappa di una giornata; al massimo 2 partite al giorno
     { id: 'bosco',   name: 'Il bosco che cambia',           skill: 'Cambiare regola (flessibilità)',             game: 'bosco',
-      maxPerDay: 2, opensWhen: 'confirm' },
-    // la torre: come il bosco, si apre solo dopo la conferma dell'adulto (vedi RULES.torre); al massimo 2 partite al giorno
+      maxPerDay: 2, opensWhen: 'rule' },
     { id: 'torre',   name: 'La torre dei piani',            skill: 'Pensare prima di fare (pianificazione)',     game: 'torre',
-      maxPerDay: 2, opensWhen: 'confirm' },
+      maxPerDay: 2, opensWhen: 'rule' },
     // il vulcano si apre dopo 3 partite di fila al drago finite senza uscire a metà; al massimo 2 partite al giorno
     { id: 'vulcano', name: 'Il vulcano tranquillo',         skill: 'Riprovare quando non riesce (frustrazione)', game: 'vulcano',
       maxPerDay: 2, opensAfter: { land: 'grotta', games: 3 } }
@@ -105,8 +104,8 @@
      al ponte (quel giorno compreso); ultimi 3 giorni di gioco puliti (partite finite, nessuna "ultima facile", nessuna
      uscita dopo un errore, nessun livello sceso); ponte almeno 2 partite finite al livello 3 o oltre; vulcano almeno 4
      partite finite al livello 6 o oltre e nessuna nota "Colpa al gioco" nelle ultime 3.
-     Rete di sicurezza: dopo 20 giorni di gioco dalla prima partita al ponte, se mancano solo le ultime due
-     l'area genitori dice "Decidete voi" (askAdult). Non si apre mai da sola: conferma sempre l'adulto. */
+     Rete di sicurezza: dopo 20 giorni di gioco dalla prima partita al ponte bastano le prime tre.
+     Dal 25/12/2026 si apre da sola (prima serviva la conferma dell'adulto). */
   const BOSCO_FROM = '2027-01-16';
   function boscoRule(asOf) {
     const { past, days, last3 } = pastOf(asOf);
@@ -128,16 +127,17 @@
       vulcano: { ok: v6 >= 4 && !blamed, label: 'Vulcano: almeno 4 partite finite al livello 6 o oltre, nessuna nota "Colpa al gioco" nelle ultime 3', info: v6 + (blamed ? ', nota presente' : '') }
     };
     const base = checks.date.ok && checks.days10.ok && checks.steady.ok;
-    const ok = base && checks.ponte.ok && checks.vulcano.ok;
-    return { ok, askAdult: !ok && base && since >= 20, checks, playDays: days.length, since };
+    const all = base && checks.ponte.ok && checks.vulcano.ok, B = base && since >= 20;
+    checks.days20 = { ok: since >= 20, label: 'Oppure, al posto di ponte e vulcano: 20 giorni di gioco dalla prima partita al ponte (rete di sicurezza)', info: since + ' giorni' };
+    return { ok: all || B, via: all ? 'A' : B ? 'B' : null, checks, playDays: days.length, since };
   }
   /* ---- regola di apertura della torre (decisa con gli esperti il 23/12/2026) ----
      Giorni di gioco fino a ieri. Tutte e quattro: almeno 14 giorni di gioco dalla prima partita al bosco (quel giorno
      compreso); ultimi 3 giorni di gioco puliti, come per il bosco; ponte almeno 4 partite finite al livello 3 o oltre e,
      nelle ultime 2 partite, almeno 2 attraversamenti puliti su 3; vulcano: lava prevista almeno una volta su due negli
      ultimi cambi (almeno 4, contando all'indietro).
-     Rete di sicurezza: dopo 20 giorni di gioco dalla prima partita al bosco, se mancano solo ponte o vulcano
-     l'area genitori dice "Decidete voi". Conferma sempre l'adulto. */
+     Rete di sicurezza: dopo 20 giorni di gioco dalla prima partita al bosco bastano le prime due.
+     Dal 25/12/2026 si apre da sola (prima serviva la conferma dell'adulto). */
   function torreRule(asOf) {
     const { past, days, last3 } = pastOf(asOf);
     const of = id => past.filter(s => s._game === id), bosco = of('bosco'), ponte = of('ponte').filter(s => s.completed), vul = of('vulcano');
@@ -159,10 +159,12 @@
       vulcano: { ok: n >= 4 && ok * 2 >= n, label: 'Vulcano: ha previsto la lava almeno una volta su due negli ultimi cambi', info: n ? ok + ' su ' + n : '-' }
     };
     const base = checks.days14.ok && checks.steady.ok, all = base && checks.ponte.ok && checks.vulcano.ok;
-    return { ok: all, askAdult: !all && base && since >= 20, checks, playDays: days.length, since };
+    const B = base && since >= 20;
+    checks.days20 = { ok: since >= 20, label: 'Oppure, al posto di ponte e vulcano: 20 giorni di gioco dalla prima partita al bosco (rete di sicurezza)', info: since + ' giorni' };
+    return { ok: all || B, via: all ? 'A' : B ? 'B' : null, checks, playDays: days.length, since };
   }
-  /* una regola per terra (id della terra). opensWhen: 'rule' = si apre da sola quando la regola è soddisfatta (ponte);
-     'confirm' = l'area genitori dice "pronta" e si apre solo dopo la conferma dell'adulto (bosco) */
+  /* una regola per terra (id della terra). opensWhen: 'rule' = si apre da sola quando la regola è soddisfatta.
+     Nessuna terra aspetta l'adulto: vale anche per quelle che verranno */
   const RULES = { ponte: openRule, bosco: boscoRule, torre: torreRule };
   const NO_RULE = { ok: false, checks: {}, playDays: 0 };
   const ruleFor = (land, day) => (RULES[land.id] ? RULES[land.id](day) : NO_RULE);
@@ -202,8 +204,7 @@
     openRule, RULES, pastOf,
     addDays,
     /* stato della terra con la regola, per l'area genitori.
-       'open' | 'now' (si apre alla prossima apertura della mappa) | 'tomorrow' | 'delayed' | 'wait' | 'adult' (chiusa a mano)
-       e, per le terre con la conferma: 'ready' (pronta, decide l'adulto) | 'ask' (rete di sicurezza: "Decidete voi") */
+       'open' | 'now' (si apre alla prossima apertura della mappa) | 'tomorrow' | 'delayed' | 'wait' | 'adult' (chiusa a mano) */
     openStatus(land) {
       const st = Store.openedState(land.id);
       if (st === true) return { kind: 'open' };
@@ -212,29 +213,23 @@
       const delay = Store.openDelay(land.id);
       const rule = ruleFor(land, day);
       if (st === false) return { kind: 'adult', rule, day };
-      if (land.opensWhen === 'confirm') {
-        // confermata: si apre alla prima mappa del giorno, anche se nel frattempo i dati sono cambiati (ha deciso l'adulto)
-        if (Store.openOk(land.id)) return { kind: played ? 'tomorrow' : 'now', rule, day };
-        return { kind: rule.ok ? 'ready' : rule.askAdult ? 'ask' : 'wait', rule, day };
-      }
       if (delay && delay > day) return { kind: 'delayed', rule, day, delay };
       if (!rule.ok) return { kind: 'wait', rule, day };
       return { kind: played ? 'tomorrow' : 'now', rule, day };
     },
     /* alla prima apertura della mappa della giornata, prima della prima partita: se la regola è soddisfatta
-       la terra si apre e parte la scena della nebbia. Solo per il cucciolo (per la draghina la apre l'adulto). */
+       la terra si apre e parte la scena della nebbia. Al massimo una terra al giorno.
+       Solo per il cucciolo (per la draghina la apre l'adulto). */
     openNow() {
       if (Store.profile() !== 'verde' || Store.playedToday() > 0) return [];
       const today = Store.today();
+      let one = Object.values(Store.get().revealDay || {}).includes(today);
       return LANDS.filter(l => l.opensWhen && Games.get(l.game) && Store.openedState(l.id) === undefined).filter(l => {
-        if (l.opensWhen === 'confirm') { if (!Store.openOk(l.id)) return false; }
-        else {
-          const delay = Store.openDelay(l.id);
-          if (delay && delay > today) return false;
-          if (!ruleFor(l, today).ok) return false;
-        }
+        const delay = Store.openDelay(l.id);
+        if (one || (delay && delay > today)) return false;
+        if (!ruleFor(l, today).ok) return false;
+        one = true;
         Store.setOpened(l.id, true);
-        if (Store.openOk(l.id)) Store.setOpenOk(l.id, false);
         Store.setReveal(l.id, 'pending');
         return true;
       });
