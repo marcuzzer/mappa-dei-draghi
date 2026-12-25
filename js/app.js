@@ -6,9 +6,10 @@
     parents: document.getElementById('screen-parents')
   };
 
-  function show(name) {
+  function show(name, house) {
     Object.entries(screens).forEach(([k, el]) => el.classList.toggle('active', k === name));
     document.body.classList.toggle('test-mode', Store.isTest());
+    document.body.dataset.debug = Store.debugLabel(house);   // la fascia arancione: chi, che giorno, dati di quando
   }
 
   function openMap() {
@@ -28,7 +29,7 @@
     if (!Store.twoPlayers()) { openMap(); return; }
     screens.game.innerHTML = '';
     HomeScreen.render(screens.map, p => { Store.setProfile(p); openMap(); }, openParents);
-    show('map');
+    show('map', true);
   }
 
   /* all'apertura dell'app e uscendo dall'area genitori */

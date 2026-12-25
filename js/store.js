@@ -3,16 +3,22 @@
    il gioco funziona lo stesso e i progressi durano fino alla chiusura. */
 (function () {
   const KEY = 'mappa-dei-draghi.v1';
-  /* modalità debug dell'adulto: all'accensione copia i profili veri, poi tutto quello che succede
-     resta nella copia e i profili veri non cambiano. Funziona come l'app normale, con in più i comandi
-     per simulare (domani mattina, gemme in più, scene pronte). Dura qualche ora e poi si chiude da sola,
-     così il bambino non ci gioca per sbaglio. */
+  /* modalità debug dell'adulto (dal 25/12/2026): fa vedere la prossima cosa che vedrà chi gioca, con i dati più recenti
+     che ci sono. All'accensione copia i dati (source, più sotto) e si mette sul giorno giusto (sceneOf): oggi, se ci sono
+     ancora partite, altrimenti domani mattina. Poi tutto quello che succede resta nella copia e i profili veri non cambiano.
+     In più ci sono i comandi per simulare (il giorno dopo, gemme in più, scene pronte). Dura qualche ora e poi si chiude
+     da sola, così il bambino non ci gioca per sbaglio. */
   const TEST_KEY = 'mappa-dei-draghi.prova';
   const MODE_KEY = 'mappa-dei-draghi.prova-fino';
   const SHIFT_KEY = 'mappa-dei-draghi.prova-giorni';   // giorni simulati in avanti
+  const INFO_KEY = 'mappa-dei-draghi.prova-info';      // da dove vengono i dati della copia
+  const FILE_KEY = 'mappa-dei-draghi.prova-file';      // il file "Manda i dati" scelto a mano dove non ci sono partite vere
   const TEST_HOURS = 3;
+  /* sul computer dell'adulto un piccolo server locale (fuori dal sito) passa alla pagina l'ultimo file "Manda i dati":
+     { file, dati, uguale }. Lì il debug è sempre acceso e riparte dai dati a ogni apertura. Sul sito non c'è mai. */
+  const LOCAL = window.DatiRecenti && typeof window.DatiRecenti === 'object' ? window.DatiRecenti : null;
   /* due giocatori: 'verde' (il cucciolo, i dati di sempre) e 'lilla' (la draghina), ognuno con il suo salvataggio.
-     La casa ricorda se la draghina è attiva e chi sta giocando. In debug ci sono sempre tutti e due. */
+     La casa ricorda se la draghina è attiva e chi sta giocando. */
   const HOME_KEY = 'mappa-dei-draghi.casa';
   const PROFILES = ['verde', 'lilla'];
   let memory = null;
@@ -30,7 +36,7 @@
   function setHome(patch) {
     try { localStorage.setItem(HOME_KEY, JSON.stringify(Object.assign(home(), patch))); } catch (e) { /* va bene così */ }
   }
-  const twoOn = () => !!home().lilla || (test && !!home().dueProva);
+  const twoOn = () => (!LOCAL && !!home().lilla) || (test && !!home().dueProva);
   const keyFor = (p, t) => (t ? TEST_KEY : KEY) + (p === 'lilla' ? '.lilla' : '');
   function pickProfile() {
     const h = home(), want = test ? h.chiProva : h.chi;
@@ -43,7 +49,7 @@
   }
 
   function refreshMode() {
-    const t = !!testUntil();
+    const t = !!LOCAL || !!testUntil();
     if (t !== test) { test = t; memory = null; }
     try { dayShift = test ? (+localStorage.getItem(SHIFT_KEY) || 0) : 0; } catch (e) { dayShift = 0; }
     pickProfile();
@@ -132,6 +138,7 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  const whenOf = iso => new Date(iso).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   const localDay = iso => { const d = new Date(iso); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
   // toglie la torcia di una partita finita oggi (quando passa all'altro profilo o non conta)
   function torchBack(s, sess, landId) {
@@ -156,6 +163,58 @@
   // giornata chiusa dall'adulto ("Buonanotte" nell'area genitori) prima di finire le torce
   const closedOf = d => !!(d.day && d.day.date === today() && d.day.closed);
   const nightOf = (d, p) => { const lim = limitOf(d, p); return (lim > 0 && doneOf(d) >= lim) || closedOf(d); };
+
+  /* ---- debug: da quali dati si parte ---- */
+  function okProfile(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isInteger(d.gems) || d.gems < 0) return false;
+    const g = d.games;
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return false;
+    return Object.values(g).every(x => x && typeof x === 'object' && Array.isArray(x.sessions) &&
+      x.sessions.every(s => s && typeof s === 'object' && typeof s.date === 'string' && !isNaN(new Date(s.date))));
+  }
+  const played = d => !!d && (d.gems > 0 || Object.values(d.games || {}).some(g => g && g.sessions && g.sessions.length > 0));
+  // la partita più recente (data ISO) di tutti e due i profili
+  const lastGame = list => list.reduce((m, d) => Object.values((d && d.games) || {}).reduce((n, g) =>
+    ((g && g.sessions) || []).reduce((x, s) => (s.date > x ? s.date : x), n), m), '');
+  /* un file "Manda i dati" (testo o già letto): { verde, lilla, two, last } oppure null se non va bene o è vuoto */
+  function readData(x) {
+    let d = x;
+    if (typeof d === 'string') { try { d = JSON.parse(d); } catch (e) { return null; } }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
+    const verde = d.formato === 2 ? d.verde : d, lilla = d.formato === 2 && d.lilla ? d.lilla : null;
+    if (!okProfile(verde) || (lilla && !okProfile(lilla)) || (!played(verde) && !played(lilla))) return null;
+    return { verde, lilla, two: !!lilla, last: lastGame([verde, lilla]) };
+  }
+  const stored = k => { try { const d = JSON.parse(localStorage.getItem(k)); return d && typeof d === 'object' ? d : null; } catch (e) { return null; } };
+  /* i dati più recenti che ci sono: il file passato dal computer ('mac'), le partite vere di questo dispositivo ('qui'),
+     il file scelto a mano ('file'; sul computer vince quello con la partita più recente). null: non ci sono dati, e
+     l'area genitori lo dice */
+  function source() {
+    const f = stored(FILE_KEY), r = f && readData(f.dati), hand = r ? Object.assign(r, { from: 'file', file: str40(f.file) }) : null;
+    if (LOCAL) {
+      const m = readData(LOCAL.dati);
+      return m && !(hand && hand.last > m.last) ? Object.assign(m, { from: 'mac', file: str40(LOCAL.file) }) : hand;
+    }
+    const verde = stored(keyFor('verde', false)), lilla = stored(keyFor('lilla', false));
+    if (played(verde) || played(lilla)) return { verde, lilla, two: !!home().lilla, last: lastGame([verde, lilla]), from: 'qui' };
+    return hand;
+  }
+  const copyOf = d => JSON.parse(JSON.stringify(d));
+  function setShift(n) {
+    dayShift = n;
+    try { localStorage.setItem(SHIFT_KEY, String(n)); } catch (e) { /* va bene così */ }
+  }
+  /* il prossimo scenario di un giocatore: il giorno dell'ultima partita (mai prima di oggi) se restano partite, se no
+     la mattina dopo. evening: quel giorno la sera della tana è ancora da vedere */
+  function sceneOf(p) {
+    const d = peek(p), was = dayShift;
+    dayShift = 0;
+    const last = d.day && d.day.date, n = last > today() ? Math.round((new Date(last) - new Date(today())) / 86400000) : 0;
+    dayShift = n;
+    const night = nightOf(d, p), evening = night && window.Store.eveningOpen(p);
+    dayShift = was;
+    return { shift: night ? n + 1 : n, evening, eveningShift: n };
+  }
 
   window.Store = {
     get: load,
@@ -239,27 +298,64 @@
     isTest() { return test; },
     testUntil,
     refreshMode,
-    /* accende il debug (o lo ricomincia): i profili di debug diventano una copia di quelli veri */
-    startTest() {
+    /* ci sono dati da cui far partire il debug? (se no partirebbe da zero, come un bambino nuovo) */
+    hasDebugData() { return !!source(); },
+    /* accende il debug (o lo ricomincia): copia i dati più recenti e va al prossimo scenario di chi gioca.
+       player: 'verde' o 'lilla' (se manca, chi si stava guardando);
+       keep: restano le scelte fatte in debug su frasi e introduzioni (per i bottoni "Prova") */
+    startTest(opts) {
+      const o = opts || {}, src = source(), kept = {};
+      const who = o.player || (test || !home().lilla ? profile : home().chi) || 'verde';
+      const two = !!(src && src.two) || !!(o.keep && test && home().dueProva);
+      if (o.keep && test) PROFILES.forEach(p => {
+        const d = peek(p); kept[p] = {};
+        ['adultTips', 'adultTipsPick', 'showIntro'].forEach(k => { if (d[k] !== undefined) kept[p][k] = d[k]; });
+      });
       try {
-        PROFILES.forEach(p => {
-          const raw = localStorage.getItem(keyFor(p, false));
-          if (raw) localStorage.setItem(keyFor(p, true), raw); else localStorage.removeItem(keyFor(p, true));
-        });
+        PROFILES.forEach(p => localStorage.setItem(keyFor(p, true), JSON.stringify(Object.assign(blank(), src && src[p], kept[p]))));
         localStorage.setItem(SHIFT_KEY, '0');
+        localStorage.setItem(INFO_KEY, JSON.stringify(src ? { from: src.from, file: src.file, last: src.last } : { from: 'zero' }));
         localStorage.setItem(MODE_KEY, String(Date.now() + TEST_HOURS * 3600 * 1000));
       } catch (e) { return false; }
-      setHome({ chiProva: home().chi || 'verde', dueProva: false });
-      memory = null; test = false;
+      setHome({ chiProva: who, dueProva: two });
+      memory = null;
       refreshMode();
+      if (test) setShift(sceneOf(profile).shift);
       return test;
     },
-    /* debug: il giorno dopo, di mattina (torce di nuovo accese, la tana conta i pezzi pronti) */
-    debugNextDay() {
-      if (!test) return;
-      dayShift++;
-      try { localStorage.setItem(SHIFT_KEY, String(dayShift)); } catch (e) { /* va bene così */ }
+    /* il file "Manda i dati" scelto a mano, dove non ci sono partite vere: resta solo su questo dispositivo */
+    setDebugFile(name, text) {
+      const r = readData(text);
+      if (!r) return false;
+      try { localStorage.setItem(FILE_KEY, JSON.stringify({ file: str40(name), dati: JSON.parse(text) })); } catch (e) { return false; }
+      return true;
     },
+    /* cambia il giocatore che si guarda in debug: si va al suo prossimo scenario (le prove già fatte restano) */
+    debugPlayer(p) {
+      if (!test || !window.Store.setProfile(p)) return false;
+      setShift(sceneOf(profile).shift);
+      return true;
+    },
+    /* cosa si sta guardando. from: 'mac', 'qui', 'file', 'zero' (undefined: copia fatta da una versione vecchia);
+       last: ultima partita nei dati; same: false se qui ci sono modifiche non ancora pubblicate; evening: si può vedere prima la sera */
+    debugInfo() {
+      if (!test) return null;
+      const i = stored(INFO_KEY) || {}, sc = sceneOf(profile);
+      return { always: !!LOCAL, from: i.from, file: i.file, last: i.last || null, same: LOCAL ? LOCAL.uguale : undefined,
+        days: dayShift, next: dayShift === sc.shift, evening: sc.evening && dayShift !== sc.eveningShift };
+    },
+    /* la riga sulla fascia arancione */
+    debugLabel(house) {
+      if (!test) return '';
+      const i = stored(INFO_KEY) || {}, d = new Date(today() + 'T12:00:00');
+      const who = house || !twoOn() ? '' : profile === 'lilla' ? 'draghina · ' : 'cucciolo · ';
+      const day = d.toLocaleDateString('it-IT', { weekday: 'short', day: '2-digit', month: '2-digit' });
+      return `DEBUG · ${who}${day}${i.from === 'zero' ? ' · NESSUN DATO, parte da zero' : i.last ? ' · dati fino al ' + whenOf(i.last) : ''}`;
+    },
+    /* debug: il giorno dopo, di mattina (torce di nuovo accese; la tana si accorge da sola del giorno nuovo) */
+    debugNextDay() { if (test) setShift(dayShift + 1); },
+    /* debug: la sera del giorno appena finito, con la scena della tana ancora da vedere */
+    debugEvening() { if (test) setShift(sceneOf(profile).eveningShift); },
     debugDays() { return test ? dayShift : 0; },
     /* debug: la casetta con i due draghi anche se la draghina non è attiva */
     debugTwo(on) { if (test) { setHome({ dueProva: !!on }); pickProfile(); } },
@@ -268,6 +364,7 @@
     skipIntro() { return test && load().showIntro === false; },
     setShowIntro(on) { load().showIntro = !!on; save(); },
     stopTest() {
+      if (LOCAL) return;   // sul computer dell'adulto il debug è sempre acceso: dietro non c'è nessun profilo vero
       try { localStorage.removeItem(MODE_KEY); } catch (e) { /* va bene così */ }
       refreshMode();
     },
@@ -296,9 +393,11 @@
     /* frasi spente di un gioco (tips: [{ key, def }]), per i dati di ogni partita */
     tipsOffOf(gameId, tips) { return (tips || []).filter(t => !this.tipOn(gameId, t.key, t.def)).map(t => t.key); },
     /* debug: la scelta delle frasi fatta qui (generale e una per una) passa al profilo vero dello stesso drago.
-       Cambia solo queste due impostazioni: partite, gemme e frasi già viste restano quelle vere. */
+       Cambia solo queste due impostazioni: partite, gemme e frasi già viste restano quelle vere.
+       Se i dati vengono da un file il profilo vero non è qui: non si può. */
+    canExportTips() { const f = (stored(INFO_KEY) || {}).from; return test && !LOCAL && (f === 'qui' || f === undefined); },
     exportTips() {
-      if (!test) return false;
+      if (!window.Store.canExportTips()) return false;
       const k = keyFor(profile, false);
       let real;
       try { real = JSON.parse(localStorage.getItem(k)); } catch (e) { real = null; }
@@ -528,8 +627,7 @@
         s.gems = 10 + TANA_MIN;
       } else if (kind === 'traguardo') {
         // l'oggetto vero del bambino (se ne ha uno sul banco) portato a 4 pezzi; altrimenti i sandali
-        let real = null;
-        try { real = JSON.parse(localStorage.getItem(KEY)); } catch (e) { real = null; }
+        const src = source(), real = src && src.verde ? copyOf(src.verde) : null;
         const rt = real && real.tana && typeof real.tana === 'object' ? JSON.parse(JSON.stringify(real.tana)) : null;
         if (rt && rt.current && Array.isArray(rt.current.pieces)) {
           const ps = rt.current.pieces.slice(0, 4);
@@ -551,9 +649,7 @@
         s.tana = { objects: [lira], current: null, seenDays: seen, visits: [], firstSeen: now, readyDate: null };
         s.gems = 10 + TANA_MIN - 5;
       } else if (kind === 'prossimo') {
-        let real = null;
-        try { real = JSON.parse(localStorage.getItem(KEY)); } catch (e) { real = null; }
-        if (!real || typeof real !== 'object') real = blank();
+        const src = source(), real = src && src.verde ? copyOf(src.verde) : blank();
         s.gems = Number.isInteger(real.gems) ? real.gems : 0;
         s.tana = real.tana && typeof real.tana === 'object' ? JSON.parse(JSON.stringify(real.tana)) : {};
         const t = tanaOf(s);
@@ -626,4 +722,6 @@
       memory = fresh; save();
     }
   };
+
+  if (LOCAL) window.Store.startTest({ player: 'verde' });
 })();

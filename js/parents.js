@@ -177,7 +177,8 @@
           ${test ? `<button data-tiptry="${d.id}.${t.key}" style="flex:none">Prova</button>` : ''}</div>`).join('')}`);
       }).join('')}
       ${list.length ? (test
-        ? `<div class="row" style="margin-top:12px"><button class="primary tips-export">Esporta la configurazione nel profilo vero</button></div>
+        ? `<div class="row" style="margin-top:12px"><button class="primary tips-export"${Store.canExportTips() ? '' : ' disabled'}>Esporta la configurazione nel profilo vero</button></div>
+      ${Store.canExportTips() ? '' : '<p style="font-size:14px">Qui i dati vengono da un file: per cambiare le frasi vere accendetele e spegnetele nell\'area genitori dell\'iPad.</p>'}
       <p class="muted" style="font-size:14px">Qui in debug gli interruttori cambiano solo la copia. "Prova" apre il gioco e fa vedere quella frase da sola, al suo momento, anche se è spenta o già vista (le frasi di fine partita e della nanna al livello 1, per arrivarci presto; quelle della nanna come ultima partita di oggi). "Esporta" porta nel profilo vero (${esc(NAME[Store.profile()])}) le frasi accese e spente come le vedete qui; le partite e le frasi già viste restano quelle vere. Fuori dal debug gli interruttori cambiano direttamente il profilo vero.</p>`
         : '<p class="muted" style="font-size:14px">All\'inizio sono accese solo le frasi che avete scelto voi; le altre si accendono qui, una per una. Spenta, una frase non compare più. Per vederle una per una prima di decidere: modalità debug, poi "Prova" accanto a ogni frase.</p>') : ''}`;
   }
@@ -249,23 +250,41 @@
     }).join('');
   }
 
-  /* modalità debug: un profilo a parte per l'adulto, che non tocca quello del bambino */
+  /* modalità debug: la prossima cosa che vedrà chi gioca, su una copia dei dati più recenti che ci sono */
+  const escHtml = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const FILE_INPUT = '<input type="file" class="debug-file" accept=".json,application/json" style="display:none">';
   function testSection() {
-    const on = Store.isTest();
-    const until = on ? new Date(Store.testUntil()).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' }) : '';
-    return `<div class="${on ? 'testbox' : ''}"><h2${on ? ' style="margin-top:0"' : ''}>Modalità debug</h2>
-      <div class="row"><label class="switch"><input type="checkbox" class="test-toggle" ${on ? 'checked' : ''}><span class="slider"></span></label>
-      <strong>${on ? 'Attiva fino alle ' + until : 'Spenta'}</strong></div>
-      ${on ? `<p>State usando una copia dei profili veri, fatta quando avete acceso il debug: l'app funziona come per il bambino (stesse gemme, tana, livelli, torce e terre aperte), ma niente di quello che fate qui tocca i profili veri.</p>
-      <div class="row"><button class="primary test-day">Simula: domani mattina</button><button class="test-gems">+10 gemme</button><button class="test-reset">Ricopia dai profili veri</button></div>
-      <p class="muted" style="font-size:14px">Giorno simulato: <b>${new Date(Store.today()).toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit' })}</b>${Store.debugDays() ? ` (${Store.debugDays() === 1 ? 'un giorno' : Store.debugDays() + ' giorni'} dopo oggi)` : ' (oggi)'}. "Domani mattina" riaccende le torce e fa contare alla tana i pezzi pronti, come al risveglio. "+10 gemme" le aggiunge al profilo che state guardando. "Ricopia" butta via le prove e riparte dai profili veri.</p>
+    if (!Store.isTest()) {
+      const off = '<label class="switch"><input type="checkbox" class="test-toggle"><span class="slider"></span></label>\n      <strong>Spenta</strong>';
+      if (Store.hasDebugData()) return `<div><h2>Modalità debug</h2><div class="row">${off}</div>
+        <p class="muted">Fa vedere la prossima cosa che vedrà chi gioca: stesse gemme, tana, livelli, torce e terre aperte. Se le partite di oggi sono finite, si va a domani mattina. Si gioca su una copia: i dati veri non cambiano. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p></div>`;
+      return `<div class="testbox"><h2 style="margin-top:0">Modalità debug: qui mancano i dati</h2>
+        <p>Su questo dispositivo non c'è nessuna partita, quindi il debug non può far vedere la situazione vera. Scegliete l'ultimo file "Manda i dati": resta solo qui.</p>
+        <div class="row"><button class="primary debug-pick">Scegli il file "Manda i dati"</button><button class="debug-zero">Prova da zero, come un bambino nuovo</button></div>${FILE_INPUT}</div>`;
+    }
+    const i = Store.debugInfo(), zero = i.from === 'zero', two = Store.twoPlayers(), lilla = Store.profile() === 'lilla';
+    const until = new Date(Store.testUntil()).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+    const day = new Date(Store.today() + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    const when = i.days === 0 ? 'oggi' : i.days === 1 ? 'domani' : `fra ${i.days} giorni`;
+    const last = i.last ? new Date(i.last).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+    const from = i.from === 'mac' ? `dal file ${escHtml(i.file)}, il più recente su questo Mac`
+      : i.from === 'file' ? `dal file ${escHtml(i.file)}, scelto da voi` : 'copiati da questo dispositivo';
+    return `<div class="testbox"><h2 style="margin-top:0">Modalità debug</h2>
+      ${i.always ? '' : `<div class="row"><label class="switch"><input type="checkbox" class="test-toggle" checked><span class="slider"></span></label>
+      <strong>Attiva fino alle ${until}</strong></div>`}
+      <p class="debug-now"><b>${two ? (lilla ? 'Draghina lilla' : 'Cucciolo verde') + ', ' : 'State vedendo '}${day} (${when}).</b> ${i.next ? 'È la prossima cosa che vedrà.' : 'Non è il prossimo scenario: per tornarci, il primo bottone.'}</p>
+      ${two ? `<div class="row"><div class="choice" data-profile>${['verde', 'lilla'].map(q => `<button data-p="${q}" class="${q === Store.profile() ? 'on' : ''}">${face(q)} ${NAME[q]}</button>`).join('')}</div></div>` : ''}
+      <p class="debug-data">${zero ? (i.always ? '<b>Su questo Mac non trovo nessun file "Manda i dati":</b> state vedendo un bambino nuovo, da zero.' : '<b>Nessun dato:</b> state vedendo un bambino nuovo, da zero.')
+        : `Dati ${from}${last ? `. Ultima partita: <b>${last}</b>` : ''}.`}</p>
+      ${i.same === false ? '<p class="debug-code"><b>Attenzione:</b> su questo Mac ci sono modifiche non ancora pubblicate. Sull\'iPad non ci sono ancora.</p>' : ''}
+      <div class="row"><button class="primary test-reset">Prossimo scenario</button><button class="test-day">Simula: il giorno dopo</button>${i.evening ? '<button class="test-evening">Prima la sera della tana</button>' : ''}<button class="test-gems">+10 gemme</button>${(i.always || zero || i.from === 'file') ? '<button class="debug-pick">Scegli il file "Manda i dati"</button>' : ''}</div>${(i.always || zero || i.from === 'file') ? FILE_INPUT : ''}
+      ${acc('debug come', 'Come funziona', `<p>"Prossimo scenario" riparte dai dati e va alla prossima cosa che vedrà: oggi, se ha ancora partite; se le ha finite, domani mattina. Le prove fatte si perdono, i dati veri non cambiano mai. "Il giorno dopo" va avanti di un giorno, di mattina, e tiene le partite di prova già fatte. Più sotto potete cambiare i livelli a mano. I bottoni "Prova" delle novità ripartono dal prossimo scenario e cambiano solo quella cosa.</p>
+      ${i.always ? '<p>Dati più nuovi: sull\'iPad, in fondo all\'area genitori, "Manda i dati" e mandate il file a questo Mac (con AirDrop va nei Download). Poi premete "Scegli il file" qui sopra e prendetelo dai Download: vale sempre quello con la partita più recente.</p>' : `<p>Alle ${until} si spegne da sola, la prossima volta che si torna alla mappa.</p>`}`)}
       <div class="row"><label><input type="checkbox" class="test-intro" ${Store.get().showIntro !== false ? 'checked' : ''}> Mostra le introduzioni della prima partita</label></div>
-      <p class="muted" style="font-size:14px">Acceso: come per il bambino (nel drago le prime due veglie aspettano che il dito si stacchi e il cucciolo cammina sul posto; nel vulcano la prima gemma ha la leva già giusta e una mano mostra i gesti). Spento: si gioca subito al livello scelto.</p>
-      <p class="muted" style="font-size:14px">Alle ${until} si spegne da sola, la prossima volta che si torna alla mappa. Spenta, ritrovate il profilo del bambino com'era.</p>`
-      : `<p class="muted">Per provare l'app esattamente com'è per il bambino, senza toccare i suoi dati: si fa una copia dei profili veri e si gioca sulla copia. Ci sono i comandi per simulare il giorno dopo e aggiungere gemme. Sullo schermo compare una fascia arancione. Si spegne da sola dopo 3 ore.</p>`}</div>`;
+      <p class="muted" style="font-size:14px">Acceso: come per il bambino (le prime volte il gioco aspetta e una mano mostra i gesti). Spento: si gioca subito al livello scelto.</p></div>`;
   }
 
-  /* novità delle ultime versioni: i bottoni "Prova" accendono il debug (se è spento), preparano il profilo di debug e portano alla scena.
+  /* novità delle ultime versioni: i bottoni "Prova" ripartono dal prossimo scenario in debug, cambiano solo quella cosa e portano alla scena.
      A piramide: titolo, una frase (short), i bottoni; il testo intero dentro "Tutti i dettagli".
      Le voci con provato (l'adulto ha detto di averle provate) vanno nell'accordion chiuso "Già provate". */
   function newsSection() {
@@ -295,7 +314,7 @@
     const all = Novita.LIST.map((n, i) => ({ n, i }));
     const todo = all.filter(x => !x.n.provato), done = all.filter(x => x.n.provato);
     return `<div class="news"><h2>Novità <span class="muted" style="font-size:15px;font-weight:400">(versione del ${Novita.VERSION})</span></h2>
-      <p class="muted" style="font-size:14px">${todo.length ? `<b>Da provare: ${todo.length}</b>, dalla più recente.` : 'Niente da provare: le novità sono tutte provate.'} I bottoni "Prova" accendono la modalità debug, se è spenta, e portano dritti alla novità. Il profilo vero del bambino non cambia.</p>
+      <p class="muted" style="font-size:14px">${todo.length ? `<b>Da provare: ${todo.length}</b>, dalla più recente.` : 'Niente da provare: le novità sono tutte provate.'} I bottoni "Prova" ripartono dalla situazione vera di chi gioca e cambiano solo quella cosa. I dati veri non cambiano.</p>
       ${todo.map(x => item(x.n, x.i)).join('')}
       ${done.length ? det('#provate', `Già provate (${done.length})`, done.map(x => item(x.n, x.i)).join(''), 'done') : ''}
     </div>`;
@@ -309,7 +328,7 @@
   function playersSection() {
     const test = Store.isTest(), two = Store.twoPlayers(), p = Store.profile();
     return `<h2>Giocatori</h2>
-      ${test ? `<p class="muted">In debug la draghina c'è se è attiva nei profili veri (o dopo "Prova: Apri la casetta").</p>
+      ${test ? `<p class="muted">Scegliendo un giocatore si va al suo prossimo scenario. In debug la draghina c'è se è attiva nei dati veri.</p>
         <div class="row"><label><input type="checkbox" class="test-two" ${Store.twoPlayers() ? 'checked' : ''} ${Store.lillaOn() ? 'disabled' : ''}> Due giocatori in debug</label></div>`
         : `<div class="row"><label><input type="checkbox" class="lilla-on" ${Store.lillaOn() ? 'checked' : ''}> Attiva la draghina lilla (secondo giocatore)</label></div>`}
       ${acc('giocatori', 'Come funziona con due giocatori', `<p>Con la draghina attiva, aprendo l'app si vede la casetta: il papà drago in mezzo, il cucciolo verde a sinistra, la draghina a destra. Chi ha ancora partite oggi è sveglio: il bambino tocca il suo drago e si va alla mappa. Sulla mappa, la faccina in alto a sinistra riporta alla casetta senza spendere partite. Chi ha finito le partite di oggi dorme sotto l'ala del papà. Ognuno ha gemme, livelli, partite e torce suoi. Per la draghina il vulcano resta nella nebbia e la tana, per ora, è solo del cucciolo. Spegnendo la draghina i suoi dati restano salvati.</p>`)}
@@ -452,10 +471,11 @@
       <textarea class="dump" style="display:none" readonly></textarea>
     </div>`;
 
+    const rerender = () => { document.body.classList.toggle('test-mode', Store.isTest()); document.body.dataset.debug = Store.debugLabel(); render(container, onClose); };
     container.querySelector('.close').addEventListener('click', onClose);
     const lillaOn = container.querySelector('.lilla-on');
     if (lillaOn) lillaOn.addEventListener('change', () => { Store.setLillaOn(lillaOn.checked); render(container, onClose); });
-    container.querySelectorAll('[data-profile] button').forEach(b => b.addEventListener('click', () => { Store.setProfile(b.dataset.p); render(container, onClose); }));
+    container.querySelectorAll('[data-profile] button').forEach(b => b.addEventListener('click', () => { if (Store.isTest()) Store.debugPlayer(b.dataset.p); else Store.setProfile(b.dataset.p); rerender(); }));
     container.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => {
       const land = Games.landOf(b.dataset.move);
       if (confirm(`Spostare la partita del ${fmtDate(b.dataset.date)} all'altro profilo? La sua torcia passa all'altro.`)) {
@@ -553,26 +573,45 @@
     container.querySelectorAll('[data-auto]').forEach(cb => {
       cb.addEventListener('change', () => { Store.game(cb.dataset.auto).auto = cb.checked; Store.save(); });
     });
-    const rerender = () => { document.body.classList.toggle('test-mode', Store.isTest()); render(container, onClose); };
-    container.querySelector('.test-toggle').addEventListener('change', e => {
-      if (e.target.checked) {
-        if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità debug non è disponibile.'); }
-      } else Store.stopTest();
+    const NO_SAVE = 'Su questo dispositivo non si riesce a salvare: la modalità debug non è disponibile.';
+    const tToggle = container.querySelector('.test-toggle');
+    if (tToggle) tToggle.addEventListener('change', e => {
+      if (e.target.checked) { if (!Store.startTest()) alert(NO_SAVE); } else Store.stopTest();
       rerender();
     });
+    // senza dati: il file "Manda i dati" scelto a mano, oppure da zero ma solo chiedendolo
+    const pick = container.querySelector('.debug-pick'), dFile = container.querySelector('.debug-file');
+    if (pick) pick.addEventListener('click', () => { dFile.value = ''; dFile.click(); });
+    if (dFile) dFile.addEventListener('change', () => {
+      const f = dFile.files && dFile.files[0];
+      if (!f) return;
+      if (f.size > 5 * 1024 * 1024) { alert('Questo file è troppo grande: non è un file della mappa.'); return; }
+      const r = new FileReader();
+      r.onerror = () => alert('Non riesco a leggere il file.');
+      r.onload = () => {
+        if (!Store.setDebugFile(f.name, String(r.result || ''))) { alert('Questo file non sembra un file "Manda i dati" con delle partite: non cambio niente.'); return; }
+        if (!Store.startTest({ player: 'verde' })) { alert(NO_SAVE); return; }
+        if (Store.debugInfo().from === 'mac') alert('Le partite di questo file sono più vecchie di quelle che ci sono già: restano i dati più recenti.');
+        onClose();
+      };
+      r.readAsText(f);
+    });
+    const dZero = container.querySelector('.debug-zero');
+    if (dZero) dZero.addEventListener('click', () => { if (!Store.startTest()) { alert(NO_SAVE); return; } onClose(); });
     const tIntro = container.querySelector('.test-intro');
     if (tIntro) tIntro.addEventListener('change', () => Store.setShowIntro(tIntro.checked));
     const tReset = container.querySelector('.test-reset');
     if (tReset) tReset.addEventListener('click', () => {
-      if (confirm('Ricopiare dai profili veri? Le prove fatte in debug si perdono, i profili veri non si toccano.')) {
-        Store.startTest(); rerender();
-      }
+      if (!Store.startTest()) { alert(NO_SAVE); return; }
+      onClose();
     });
     const tDay = container.querySelector('.test-day');
     if (tDay) tDay.addEventListener('click', () => {
-      Store.debugNextDay(); Store.tanaDebugRecount();
+      Store.debugNextDay();
       onClose();   // si esce subito dall'area genitori: la mappa è già alla mattina dopo
     });
+    const tEve = container.querySelector('.test-evening');
+    if (tEve) tEve.addEventListener('click', () => { Store.debugEvening(); if (goTo) goTo.map(); else onClose(); });
     const tGems = container.querySelector('.test-gems');
     if (tGems) tGems.addEventListener('click', () => { Store.addGems(10); Store.tanaDebugRecount(); rerender(); });
     const tTwo = container.querySelector('.test-two');
@@ -585,17 +624,17 @@
       const [i, j] = b.dataset.try.split('.').map(Number);
       runTry(Novita.LIST[i].try[j]);
     }));
-    /* un bottone "Prova": accende il debug (se è spento), prepara la copia e porta alla scena */
+    /* un bottone "Prova": riparte dal prossimo scenario di chi si sta guardando (accendendo il debug, se è spento),
+       cambia solo quella cosa e porta alla scena. La tana per ora è solo del cucciolo */
     function runTry(t) {
-      if (!Store.isTest()) {
-        if (!Store.startTest()) { alert('Su questo iPad non si riesce a salvare: la modalità debug non è disponibile.'); return; }
-      }
-      document.body.classList.add('test-mode');
+      if (!Store.isTest() && !Store.hasDebugData() &&
+        !confirm('Qui non ci sono dati di partite: la prova partirebbe da zero, come per un bambino nuovo. Per vederla con i dati veri premete Annulla e scegliete il file "Manda i dati" in cima alla pagina. Continuare da zero?')) return;
+      if (!Store.startTest({ keep: true, player: t.tana ? 'verde' : Store.profile() })) { alert(NO_SAVE); return; }
       if (t.two) Store.debugTwo(true);
-      if (t.tana) { Store.setProfile('verde'); Store.debugTana(t.tana); }
-      if (t.reveal) { Store.setProfile('verde'); Store.debugReveal(t.reveal); }
+      if (t.tana) Store.debugTana(t.tana);
+      if (t.reveal) Store.debugReveal(t.reveal);
       if (t.game) {
-        Store.setProfile('verde'); Store.debugFreshDay();
+        Store.debugFreshDay();
         if (t.level) { const g = Store.game(t.game); g.level = t.level; delete g.riseHold; delete g.riseTrial; }
         if (t.set) Object.assign(Store.game(t.game), t.set);
         if (t.dayLimit) Store.get().dayLimit = t.dayLimit;

@@ -92,7 +92,7 @@ html, body {
 
 /* modalità debug dell'adulto: una fascia ben visibile su ogni schermata */
 body.test-mode::before {
-  content: 'DEBUG: partite e gemme non contano';
+  content: attr(data-debug); white-space: nowrap;
   position: fixed; z-index: 9999; left: 50%; transform: translateX(-50%);
   top: env(safe-area-inset-top); padding: 4px 14px; border-radius: 0 0 10px 10px;
   background: repeating-linear-gradient(45deg, #E8742A 0 12px, #D0601C 12px 24px);

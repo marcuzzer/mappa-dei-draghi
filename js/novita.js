@@ -4,7 +4,7 @@
    e ricarica la pagina, così si vede l'ultima versione senza chiudere e riaprire l'app.
    Ogni volta che si pubblica una novità: aggiornare VERSION e aggiungere una voce in cima a LIST. */
 (function () {
-  const VERSION = '25/12/2026';
+  const VERSION = '25/12/2026, sera';
 
   /* le novità, dalla più recente. Nell'area genitori si leggono a piramide:
      title; short: una frase sola su cosa cambia (con l'eventuale "Attenzione"), sempre visibile;
@@ -17,6 +17,11 @@
      game: apre subito quel gioco con le torce di oggi accese (level: a quel livello; firstTime: come la primissima partita);
      reveal: la terra torna nella nebbia e, sulla mappa, la nebbia si alza. */
   const LIST = [
+    {
+      date: '25/12, sera', title: 'Il debug mostra la prossima cosa che vedrà',
+      short: 'Acceso il debug, si vede la situazione vera di chi gioca (gemme, livelli, terre, torce) al momento giusto: oggi, se ha ancora partite; se le ha finite, domani mattina. Per il bambino non cambia niente.',
+      text: '1) In cima all\'area genitori scegliete il giocatore: ognuno ha il suo prossimo scenario. 2) La fascia arancione dice chi state guardando, che giorno è e a quando arrivano i dati. 3) "Prossimo scenario" riparte dai dati; "Simula: il giorno dopo" va avanti di un giorno. Se la sera della tana è ancora da vedere, c\'è un bottone anche per quella. 4) I bottoni "Prova" ripartono sempre dalla situazione vera e cambiano solo quella cosa; se state guardando la draghina resta lei (la tana per ora è solo del cucciolo). 5) Su un dispositivo senza partite il debug lo dice e chiede il file "Manda i dati", invece di partire da zero senza avvisare. 6) I dati veri non cambiano mai.'
+    },
     {
       date: '25/12', title: 'Le terre nuove si aprono da sole, e le vostre note sono in alto',
       short: 'Bosco e torre non aspettano più la vostra conferma. A fine partita il riquadro "Per voi (tenete premuto)" è in alto a destra, dove la mano del bambino non lo copre.',
